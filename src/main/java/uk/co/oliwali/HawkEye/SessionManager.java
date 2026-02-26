@@ -4,6 +4,7 @@ import java.util.HashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 
 /**
@@ -17,7 +18,7 @@ public class SessionManager {
 	public SessionManager() {
 
 		//Add console session
-		addSession(Bukkit.getServer().getConsoleSender());
+		addSession(new ConsoleCommandSender(Bukkit.getServer()));
 
         //Create player sessions
         for (Player player : Bukkit.getServer().getOnlinePlayers()) addSession(player);

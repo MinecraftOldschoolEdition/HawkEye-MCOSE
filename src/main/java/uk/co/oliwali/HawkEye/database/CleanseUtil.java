@@ -87,11 +87,13 @@ public class CleanseUtil extends TimerTask {
 		}
 		finally {
 			try {
-				stmnt.close();
+				if (stmnt != null)
+					stmnt.close();
 			} catch (SQLException e) {
 				Util.severe("Error closing SQL statement!");
 			}
-			conn.close();
+			if (conn != null)
+				conn.close();
 		}
 
 	}

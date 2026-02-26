@@ -36,7 +36,8 @@ public class DeleteEntry implements Runnable {
 		} catch (SQLException ex) {
 			Util.severe("Unable to delete data entries from MySQL database: " + ex);
 		} finally {
-			conn.close();
+			if (conn != null)
+				conn.close();
 		}
 	}
 

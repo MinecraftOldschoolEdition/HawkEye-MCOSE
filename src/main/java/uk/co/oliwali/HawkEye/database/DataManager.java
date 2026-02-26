@@ -41,8 +41,12 @@ public class DataManager extends TimerTask {
 	 */
 	public DataManager(HawkEye instance) throws Exception {
 
+		Util.info("Initializing database backend: " + Config.DbType + " (" + Config.DbUrl + ")");
 		connections = new ConnectionManager(Config.DbUrl, Config.DbUser, Config.DbPassword);
-		getConnection().close();
+		JDCConnection initialConnection = getConnection();
+		if (initialConnection == null)
+			throw new Exception("Unable to establish initial database connection");
+		initialConnection.close();
 
 		//Check tables and update player/world lists
 		if (!checkTables())
@@ -67,7 +71,8 @@ public class DataManager extends TimerTask {
 	 * Closes down all connections
 	 */
 	public static void close() {
-		connections.close();
+		if (connections != null)
+			connections.close();
 		if (cleanseTimer != null) cleanseTimer.cancel();
 		if (loggingTimer != null) loggingTimer.cancel();
 	}
@@ -119,7 +124,8 @@ public class DataManager extends TimerTask {
 		} catch (Exception ex) {
 			Util.severe("Unable to retrieve data entry from MySQL Server: " + ex);
 		} finally {
-			conn.close();
+			if (conn != null)
+				conn.close();
 		}
 		return null;
 	}
@@ -204,12 +210,13 @@ public class DataManager extends TimerTask {
 		try {
 			Util.debug("Attempting to add player '" + name + "' to database");
 			conn = getConnection();
-			conn.createStatement().execute("INSERT IGNORE INTO `" + Config.DbPlayerTable + "` (player) VALUES ('" + name + "');");
+			conn.createStatement().execute(ignoreInsertKeyword() + " INTO `" + Config.DbPlayerTable + "` (player) VALUES ('" + name + "');");
 		} catch (SQLException ex) {
 			Util.severe("Unable to add player to database: " + ex);
 			return false;
 		} finally {
-			conn.close();
+			if (conn != null)
+				conn.close();
 		}
 		if (!updateDbLists())
 			return false;
@@ -224,12 +231,13 @@ public class DataManager extends TimerTask {
 		try {
 			Util.debug("Attempting to add world '" + name + "' to database");
 			conn = getConnection();
-			conn.createStatement().execute("INSERT IGNORE INTO `" + Config.DbWorldTable + "` (world) VALUES ('" + name + "');");
+			conn.createStatement().execute(ignoreInsertKeyword() + " INTO `" + Config.DbWorldTable + "` (world) VALUES ('" + name + "');");
 		} catch (SQLException ex) {
 			Util.severe("Unable to add world to database: " + ex);
 			return false;
 		} finally {
-			conn.close();
+			if (conn != null)
+				conn.close();
 		}
 		if (!updateDbLists())
 			return false;
@@ -259,7 +267,8 @@ public class DataManager extends TimerTask {
 			try {
 				if (stmnt != null)
 					stmnt.close();
-				conn.close();
+				if (conn != null)
+					conn.close();
 			} catch (SQLException ex) {
 				Util.severe("Unable to close SQL connection: " + ex);
 			}
@@ -284,15 +293,19 @@ public class DataManager extends TimerTask {
 			//Check if tables exist
 			if (!JDBCUtil.tableExists(dbm, Config.DbPlayerTable)) {
 				Util.info("Table `" + Config.DbPlayerTable + "` not found, creating...");
-				stmnt.execute("CREATE TABLE IF NOT EXISTS `" + Config.DbPlayerTable + "` (`player_id` int(11) NOT NULL AUTO_INCREMENT, `player` varchar(255) NOT NULL, PRIMARY KEY (`player_id`), UNIQUE KEY `player` (`player`) );");
+				stmnt.execute(playerTableCreateSql());
 			}
 			if (!JDBCUtil.tableExists(dbm, Config.DbWorldTable)) {
 				Util.info("Table `" + Config.DbWorldTable + "` not found, creating...");
-				stmnt.execute("CREATE TABLE IF NOT EXISTS `" + Config.DbWorldTable + "` (`world_id` int(11) NOT NULL AUTO_INCREMENT, `world` varchar(255) NOT NULL, PRIMARY KEY (`world_id`), UNIQUE KEY `world` (`world`) );");
+				stmnt.execute(worldTableCreateSql());
 			}
 			if (!JDBCUtil.tableExists(dbm, Config.DbHawkEyeTable)) {
 				Util.info("Table `" + Config.DbHawkEyeTable + "` not found, creating...");
-				stmnt.execute("CREATE TABLE IF NOT EXISTS `" + Config.DbHawkEyeTable + "` (`data_id` int(11) NOT NULL AUTO_INCREMENT, `date` varchar(255) NOT NULL, `player_id` int(11) NOT NULL, `action` int(11) NOT NULL, `world_id` varchar(255) NOT NULL, `x` double NOT NULL, `y` double NOT NULL, `z` double NOT NULL, `data` varchar(500) DEFAULT NULL, `plugin` varchar(255) DEFAULT 'HawkEye', PRIMARY KEY (`data_id`), KEY `player_action_world` (`player_id`,`action`,`world_id`), KEY `x_y_z` (`x`,`y`,`z` ));");
+				stmnt.execute(dataTableCreateSql());
+				if (isSqlite()) {
+					stmnt.execute("CREATE INDEX IF NOT EXISTS `idx_player_action_world` ON `" + Config.DbHawkEyeTable + "` (`player_id`,`action`,`world_id`);");
+					stmnt.execute("CREATE INDEX IF NOT EXISTS `idx_x_y_z` ON `" + Config.DbHawkEyeTable + "` (`x`,`y`,`z`);");
+				}
 			}
 
 		} catch (SQLException ex) {
@@ -302,7 +315,8 @@ public class DataManager extends TimerTask {
 			try {
 				if (stmnt != null)
 					stmnt.close();
-				conn.close();
+				if (conn != null)
+					conn.close();
 			} catch (SQLException ex) {
 				Util.severe("Unable to close SQL connection: " + ex);
 			}
@@ -310,6 +324,32 @@ public class DataManager extends TimerTask {
 		}
 		return true;
 
+	}
+
+	private boolean isSqlite() {
+		return "sqlite".equalsIgnoreCase(Config.DbType);
+	}
+
+	private String ignoreInsertKeyword() {
+		return isSqlite() ? "INSERT OR IGNORE" : "INSERT IGNORE";
+	}
+
+	private String playerTableCreateSql() {
+		if (isSqlite())
+			return "CREATE TABLE IF NOT EXISTS `" + Config.DbPlayerTable + "` (`player_id` INTEGER PRIMARY KEY AUTOINCREMENT, `player` TEXT NOT NULL UNIQUE);";
+		return "CREATE TABLE IF NOT EXISTS `" + Config.DbPlayerTable + "` (`player_id` int(11) NOT NULL AUTO_INCREMENT, `player` varchar(255) NOT NULL, PRIMARY KEY (`player_id`), UNIQUE KEY `player` (`player`) );";
+	}
+
+	private String worldTableCreateSql() {
+		if (isSqlite())
+			return "CREATE TABLE IF NOT EXISTS `" + Config.DbWorldTable + "` (`world_id` INTEGER PRIMARY KEY AUTOINCREMENT, `world` TEXT NOT NULL UNIQUE);";
+		return "CREATE TABLE IF NOT EXISTS `" + Config.DbWorldTable + "` (`world_id` int(11) NOT NULL AUTO_INCREMENT, `world` varchar(255) NOT NULL, PRIMARY KEY (`world_id`), UNIQUE KEY `world` (`world`) );";
+	}
+
+	private String dataTableCreateSql() {
+		if (isSqlite())
+			return "CREATE TABLE IF NOT EXISTS `" + Config.DbHawkEyeTable + "` (`data_id` INTEGER PRIMARY KEY AUTOINCREMENT, `date` TEXT NOT NULL, `player_id` INTEGER NOT NULL, `action` INTEGER NOT NULL, `world_id` INTEGER NOT NULL, `x` REAL NOT NULL, `y` REAL NOT NULL, `z` REAL NOT NULL, `data` TEXT DEFAULT NULL, `plugin` TEXT DEFAULT 'HawkEye');";
+		return "CREATE TABLE IF NOT EXISTS `" + Config.DbHawkEyeTable + "` (`data_id` int(11) NOT NULL AUTO_INCREMENT, `date` varchar(255) NOT NULL, `player_id` int(11) NOT NULL, `action` int(11) NOT NULL, `world_id` int(11) NOT NULL, `x` double NOT NULL, `y` double NOT NULL, `z` double NOT NULL, `data` varchar(500) DEFAULT NULL, `plugin` varchar(255) DEFAULT 'HawkEye', PRIMARY KEY (`data_id`), KEY `player_action_world` (`player_id`,`action`,`world_id`), KEY `x_y_z` (`x`,`y`,`z` ));";
 	}
 
 	/**
@@ -361,14 +401,16 @@ public class DataManager extends TimerTask {
 				stmnt.executeUpdate();
 				stmnt.close();
 			}
-			conn.close();
+			if (conn != null)
+				conn.close();
 		} catch (Exception ex) {
 			Util.severe("Exception: " + ex);
 		} finally {
 			try {
 				if (stmnt != null)
 					stmnt.close();
-				conn.close();
+				if (conn != null)
+					conn.close();
 			} catch (Exception ex) {
 				Util.severe("Unable to close SQL connection: " + ex);
 			}

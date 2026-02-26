@@ -1,9 +1,11 @@
 package uk.co.oliwali.HawkEye.util;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
-import org.bukkit.configuration.Configuration;
+import org.bukkit.util.config.Configuration;
 
 import uk.co.oliwali.HawkEye.DataType;
 import uk.co.oliwali.HawkEye.HawkEye;
@@ -33,6 +35,7 @@ public class Config {
 	public static boolean DeleteDataOnRollback;
 	public static boolean LogDeathDrops;
 	public static boolean OpPermissions;
+	public static String DbType;
 	public static String DbUrl;
 	public static String DbUser;
 	public static String DbPassword;
@@ -50,44 +53,89 @@ public class Config {
 	 */
 	public Config(HawkEye plugin) {
 
-		config = plugin.getConfig().getRoot();
-		config.options().copyDefaults(true);
-		config.set("version", plugin.version);
-        plugin.saveConfig();
+		config = plugin.getConfiguration();
+		config.setProperty("version", plugin.version);
+		config.save();
 
 		//Load values
-		CommandFilter = config.getStringList("command-filter");
-		BlockFilter = config.getIntegerList("block-filter");
-		IgnoreWorlds = config.getStringList("ignore-worlds");
-		MaxLines = config.getInt("general.max-lines");
-		MaxRadius = config.getInt("general.max-radius");
-		DefaultHereRadius = config.getInt("general.default-here-radius");
-		ToolBlock = config.getString("general.tool-block");
-		DefaultToolCommand = config.getString("general.default-tool-command").split(" ");
-		CleanseAge = config.getString("general.cleanse-age");
-		CleansePeriod = config.getString("general.cleanse-period");
-		GiveTool = config.getBoolean("general.give-user-tool");
-		CheckUpdates = config.getBoolean("general.check-for-updates");
-		Debug = config.getBoolean("general.debug");
-		LogIpAddresses = config.getBoolean("general.log-ip-addresses");
-		DeleteDataOnRollback = config.getBoolean("general.delete-data-on-rollback");
-		LogDeathDrops = config.getBoolean("general.log-item-drops-on-death");
-		OpPermissions = config.getBoolean("general.op-permissions");
-		DbUser = config.getString("mysql.username");
-		DbPassword = config.getString("mysql.password");
-		DbUrl = "jdbc:mysql://" + config.getString("mysql.hostname") + ":" + config.getInt("mysql.port") + "/" + config.getString("mysql.database");
-		DbDatabase = config.getString("mysql.database");
-		DbHawkEyeTable = config.getString("mysql.hawkeye-table");
-		DbPlayerTable = config.getString("mysql.player-table");
-		DbWorldTable = config.getString("mysql.world-table");
-		PoolSize = config.getInt("mysql.max-connections");
+		CommandFilter = config.getStringList("command-filter", defaultCommandFilter());
+		BlockFilter = config.getIntList("block-filter", defaultBlockFilter());
+		IgnoreWorlds = config.getStringList("ignore-worlds", defaultIgnoreWorlds());
+		MaxLines = config.getInt("general.max-lines", 0);
+		MaxRadius = config.getInt("general.max-radius", 0);
+		DefaultHereRadius = config.getInt("general.default-here-radius", 5);
+		ToolBlock = config.getString("general.tool-block", "17");
+		String defaultToolCommand = config.getString("general.default-tool-command", "");
+		DefaultToolCommand = defaultToolCommand.trim().length() == 0 ? new String[0] : defaultToolCommand.split(" ");
+		CleanseAge = config.getString("general.cleanse-age", "0");
+		CleansePeriod = config.getString("general.cleanse-period", "20m");
+		GiveTool = config.getBoolean("general.give-user-tool", true);
+		CheckUpdates = config.getBoolean("general.check-for-updates", true);
+		Debug = config.getBoolean("general.debug", false);
+		LogIpAddresses = config.getBoolean("general.log-ip-addresses", true);
+		DeleteDataOnRollback = config.getBoolean("general.delete-data-on-rollback", true);
+		LogDeathDrops = config.getBoolean("general.log-item-drops-on-death", false);
+		OpPermissions = config.getBoolean("general.op-permissions", false);
+
+		DbType = config.getString("database.type", "sqlite").toLowerCase();
+		String sqliteFile = config.getString("database.sqlite-file", "hawkeye.db");
+		if ("mysql".equals(DbType)) {
+			DbUser = config.getString("mysql.username", "root");
+			DbPassword = config.getString("mysql.password", "");
+			DbUrl = "jdbc:mysql://" + config.getString("mysql.hostname", "localhost") + ":" + config.getInt("mysql.port", 3306) + "/" + config.getString("mysql.database", "minecraft");
+			DbDatabase = config.getString("mysql.database", "minecraft");
+		}
+		else {
+			DbType = "sqlite";
+			DbUser = "";
+			DbPassword = "";
+			File sqlitePath = new File(sqliteFile);
+			if (!sqlitePath.isAbsolute())
+				sqlitePath = new File(plugin.getDataFolder(), sqliteFile);
+			DbUrl = "jdbc:sqlite:" + sqlitePath.getAbsolutePath();
+			DbDatabase = sqlitePath.getAbsolutePath();
+		}
+
+		DbHawkEyeTable = config.getString("mysql.hawkeye-table", "hawkeye");
+		DbPlayerTable = config.getString("mysql.player-table", "hawk_players");
+		DbWorldTable = config.getString("mysql.world-table", "hawk_worlds");
+		PoolSize = config.getInt("mysql.max-connections", 10);
 
 		try {
-			DebugLevel = Util.DebugLevel.valueOf(config.getString("general.debug-level").toUpperCase());
+			DebugLevel = Util.DebugLevel.valueOf(config.getString("general.debug-level", "low").toUpperCase());
 		} catch (Exception ex) {
 			DebugLevel = Util.DebugLevel.NONE;
 		}
 
+		// Ensure log toggles exist even when config.yml is first generated from an empty file.
+		for (DataType type : DataType.values()) {
+			config.getBoolean("log." + type.getConfigName(), defaultLogState(type));
+		}
+
+		config.save();
+
+	}
+
+	private static List<String> defaultCommandFilter() {
+		return new ArrayList<String>(Arrays.asList("/login", "/restartsrv", "/register"));
+	}
+
+	private static List<Integer> defaultBlockFilter() {
+		return new ArrayList<Integer>(Arrays.asList(140, 150));
+	}
+
+	private static List<String> defaultIgnoreWorlds() {
+		return new ArrayList<String>(Arrays.asList("thisworldisignored", "soisthisone"));
+	}
+
+	private static boolean defaultLogState(DataType dataType) {
+		switch (dataType) {
+		case WATER_FLOW:
+		case LAVA_FLOW:
+			return false;
+		default:
+			return true;
+		}
 	}
 
 	/**
@@ -96,7 +144,7 @@ public class Config {
 	 * @return true or false
 	 */
 	public static boolean isLogged(DataType dataType) {
-		if (config.getBoolean("log." + dataType.getConfigName(), false) == true)
+		if (config.getBoolean("log." + dataType.getConfigName(), defaultLogState(dataType)) == true)
 			return true;
 		return false;
 	}

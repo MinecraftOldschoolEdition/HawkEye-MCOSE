@@ -2,13 +2,9 @@ package uk.co.oliwali.HawkEye.listeners;
 
 import java.util.Arrays;
 
-import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockState;
-import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -22,12 +18,9 @@ import org.bukkit.inventory.ItemStack;
 import uk.co.oliwali.HawkEye.DataType;
 import uk.co.oliwali.HawkEye.HawkEvent;
 import uk.co.oliwali.HawkEye.HawkEye;
-import uk.co.oliwali.HawkEye.PlayerSession;
 import uk.co.oliwali.HawkEye.database.DataManager;
-import uk.co.oliwali.HawkEye.entry.BlockChangeEntry;
 import uk.co.oliwali.HawkEye.entry.BlockEntry;
 import uk.co.oliwali.HawkEye.entry.DataEntry;
-import uk.co.oliwali.HawkEye.entry.SignEntry;
 import uk.co.oliwali.HawkEye.util.Config;
 import uk.co.oliwali.HawkEye.util.Util;
 
@@ -117,33 +110,6 @@ public class MonitorEntityListener extends HawkEyeListener {
 	@HawkEvent(dataType = DataType.PAINTING_PLACE)
 	public void onPaintingPlace(PaintingPlaceEvent event) {
 		DataManager.addEntry(new DataEntry(event.getPlayer(), DataType.PAINTING_PLACE, event.getPainting().getLocation(), ""));
-	}
-
-	@HawkEvent(dataType = {DataType.ENDERMAN_PICKUP, DataType.ENDERMAN_PLACE})
-	public void onEntityChangeBlock(EntityChangeBlockEvent event) {
-
-		if (!(event.getEntity() instanceof Enderman)) return;
-
-		Block block = event.getBlock();
-
-		// Enderman picking up block
-		if (event.getTo() == Material.AIR && Config.isLogged(DataType.ENDERMAN_PICKUP)) {
-			if (block.getType() == Material.WALL_SIGN || block.getType() == Material.SIGN_POST)
-				DataManager.addEntry(new SignEntry("Environment", DataType.SIGN_BREAK, event.getBlock()));
-			DataManager.addEntry(new BlockEntry("Environment", DataType.ENDERMAN_PICKUP, block));
-		} else if (Config.isLogged(DataType.ENDERMAN_PLACE)) {
-			// Enderman placing block
-			Enderman enderman = (Enderman) event.getEntity();
-			BlockState newState = block.getState();
-			if (enderman.getCarriedMaterial() != null) {
-				try {
-					newState.setData(enderman.getCarriedMaterial());
-				} catch (Exception e) { }
-				newState.setType(enderman.getCarriedMaterial().getItemType());
-			}
-
-			DataManager.addEntry(new BlockChangeEntry("Environment", DataType.ENDERMAN_PLACE, block.getLocation(), block.getState(), newState));
-		}
 	}
 
 }

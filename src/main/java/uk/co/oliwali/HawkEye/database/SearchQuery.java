@@ -206,7 +206,8 @@ public class SearchQuery extends Thread {
 			try {
 				if (stmnt != null)
 					stmnt.close();
-				conn.close();
+				if (conn != null)
+					conn.close();
 			} catch (SQLException ex) {
 				Util.severe("Unable to close SQL connection: " + ex);
 				callBack.error(SearchError.MYSQL_ERROR, "Unable to close SQL connection: " + ex);

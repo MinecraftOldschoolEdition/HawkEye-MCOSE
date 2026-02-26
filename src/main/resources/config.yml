@@ -62,6 +62,9 @@ mysql:
     max-connections: 10
     password: ''
     database: minecraft
+database:
+    type: sqlite
+    sqlite-file: hawkeye.db
 ignore-worlds:
 - thisworldisignored
 - soisthisone

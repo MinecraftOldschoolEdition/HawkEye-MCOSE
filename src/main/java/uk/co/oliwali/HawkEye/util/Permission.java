@@ -1,16 +1,15 @@
 package uk.co.oliwali.HawkEye.util;
-import com.nijiko.permissions.PermissionHandler;
-import com.nijikokun.bukkit.Permissions.Permissions;
+
+import java.lang.reflect.Method;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
-import ru.tehkode.permissions.PermissionManager;
-import ru.tehkode.permissions.bukkit.PermissionsEx;
 import uk.co.oliwali.HawkEye.HawkEye;
 
 /**
@@ -20,18 +19,16 @@ import uk.co.oliwali.HawkEye.HawkEye;
  */
 public class Permission {
 
-	private final HawkEye plugin;
 	private static PermissionPlugin handler = PermissionPlugin.BUKKITPERMS;
 	private static net.milkbowl.vault.permission.Permission vaultPermissions;
-	private static PermissionHandler permissionPlugin;
-	private static PermissionManager permissionsEx;
+	private static Object legacyPermissionsHandler;
+	private static Object permissionsExManager;
 
 	/**
 	 * Check permissions plugins, deciding which one to use
 	 * @param instance
 	 */
 	public Permission(HawkEye instance) {
-		plugin = instance;
 		PluginManager pm = Bukkit.getServer().getPluginManager();
 
 		if (pm.isPluginEnabled("Vault")) {
@@ -47,18 +44,36 @@ public class Permission {
 		}
 
 		if (pm.isPluginEnabled("PermissionsEx")) {
-        	handler = PermissionPlugin.PERMISSIONSEX;
-        	permissionsEx = PermissionsEx.getPermissionManager();
-        	Util.info("Using PermissionsEx for user permissions");
+			try {
+				Class<?> permissionsExClass = Class.forName("ru.tehkode.permissions.bukkit.PermissionsEx");
+				Method getPermissionManager = permissionsExClass.getMethod("getPermissionManager");
+				permissionsExManager = getPermissionManager.invoke(null);
+				if (permissionsExManager != null) {
+					handler = PermissionPlugin.PERMISSIONSEX;
+					Util.info("Using PermissionsEx for user permissions");
+					return;
+				}
+			} catch (Exception ignored) {
+			}
 		}
-        else if (pm.isPluginEnabled("Permissions")) {
-        	permissionPlugin = ((Permissions)plugin.getServer().getPluginManager().getPlugin("Permissions")).getHandler();
-        	handler = PermissionPlugin.PERMISSIONS;
-        	Util.info("Using Permissions for user permissions");
-        }
-        else {
-        	Util.info("No permission handler detected, defaulting to superperms");
-        }
+
+		if (pm.isPluginEnabled("Permissions")) {
+			try {
+				Plugin permissionsPlugin = pm.getPlugin("Permissions");
+				if (permissionsPlugin != null) {
+					Method getHandler = permissionsPlugin.getClass().getMethod("getHandler");
+					legacyPermissionsHandler = getHandler.invoke(permissionsPlugin);
+					if (legacyPermissionsHandler != null) {
+						handler = PermissionPlugin.PERMISSIONS;
+						Util.info("Using Permissions for user permissions");
+						return;
+					}
+				}
+			} catch (Exception ignored) {
+			}
+		}
+
+		Util.info("No permission handler detected, defaulting to superperms");
 	}
 
 	/**
@@ -72,19 +87,43 @@ public class Permission {
 		if (!(sender instanceof Player))
 			return true;
 		Player player = (Player)sender;
-		if (Config.OpPermissions && player.isOp())
+		// On bare superperms fallback (no external permission plugin), treat OP as fully trusted.
+		if (player.isOp() && (Config.OpPermissions || handler == PermissionPlugin.BUKKITPERMS))
 			return true;
 		switch (handler) {
 			case VAULT:
-				return vaultPermissions.has(player, node);
+				return vaultPermissions != null && vaultPermissions.has(player, node);
 			case PERMISSIONSEX:
-				return permissionsEx.has(player, node);
+				return invokeBoolean(permissionsExManager, "has", new Class<?>[]{ Player.class, String.class }, new Object[]{ player, node });
 			case PERMISSIONS:
-				return permissionPlugin.has(player, node);
+				return invokeBoolean(legacyPermissionsHandler, "has", new Class<?>[]{ Player.class, String.class }, new Object[]{ player, node });
 			case BUKKITPERMS:
 				return player.hasPermission(node);
 		}
 		return false;
+	}
+
+	private static boolean invokeBoolean(Object target, String methodName, Class<?>[] parameterTypes, Object[] args) {
+		if (target == null)
+			return false;
+		try {
+			Method method = target.getClass().getMethod(methodName, parameterTypes);
+			Object result = method.invoke(target, args);
+			return result instanceof Boolean ? ((Boolean) result).booleanValue() : false;
+		} catch (Exception ignored) {
+			return false;
+		}
+	}
+
+	private static Object invokeObject(Object target, String methodName, Class<?>[] parameterTypes, Object[] args) {
+		if (target == null)
+			return null;
+		try {
+			Method method = target.getClass().getMethod(methodName, parameterTypes);
+			return method.invoke(target, args);
+		} catch (Exception ignored) {
+			return null;
+		}
 	}
 
 	/**
@@ -199,11 +238,18 @@ public class Permission {
 	public static boolean inGroup(String world, String player, String group) {
 		switch (handler) {
 			case VAULT:
-				return vaultPermissions.playerInGroup(world, player, group);
+				return vaultPermissions != null && vaultPermissions.playerInGroup(world, player, group);
 			case PERMISSIONSEX:
-				return permissionsEx.getUser(player).inGroup(group);
+				Object user = invokeObject(permissionsExManager, "getUser", new Class<?>[]{ String.class }, new Object[]{ player });
+				if (user == null) {
+					Player bukkitPlayer = Bukkit.getPlayer(player);
+					if (bukkitPlayer != null) {
+						user = invokeObject(permissionsExManager, "getUser", new Class<?>[]{ Player.class }, new Object[]{ bukkitPlayer });
+					}
+				}
+				return invokeBoolean(user, "inGroup", new Class<?>[]{ String.class }, new Object[]{ group });
 			case PERMISSIONS:
-				return permissionPlugin.inGroup(world, player, group);
+				return invokeBoolean(legacyPermissionsHandler, "inGroup", new Class<?>[]{ String.class, String.class, String.class }, new Object[]{ world, player, group });
 		}
 		return false;
 	}

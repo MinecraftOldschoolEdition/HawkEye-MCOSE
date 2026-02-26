@@ -11,7 +11,7 @@ import uk.co.oliwali.HawkEye.util.Config;
 import uk.co.oliwali.HawkEye.util.Util;
 
 /**
- * Manages the MySQL connection pool.
+ * Manages the JDBC connection pool.
  * By default 10 connections are maintained at a time
  * @author oliverw92
  */
@@ -21,6 +21,7 @@ public class ConnectionManager implements Closeable {
 	private static long timeToLive = 300000;
 	private static Vector<JDCConnection> connections;
 	private final ConnectionReaper reaper;
+	private final String dbType;
 	private final String url;
 	private final String user;
 	private final String password;
@@ -30,11 +31,12 @@ public class ConnectionManager implements Closeable {
 	 * @param url url of the database
 	 * @param user username to use
 	 * @param password password for the database
-	 * @throws ClassNotFoundException
+	 * @throws ClassNotFoundException when the JDBC driver cannot be loaded
 	 */
 	public ConnectionManager(String url, String user, String password) throws ClassNotFoundException {
-		Class.forName("com.mysql.jdbc.Driver");
-		Util.debug("Attempting to connecting to database at: " + url);
+		this.dbType = Config.DbType == null ? "mysql" : Config.DbType.toLowerCase();
+		loadDriver(this.dbType);
+		Util.debug("Attempting to connect to database at: " + url);
 		this.url = url;
 		this.user = user;
 		this.password = password;
@@ -49,7 +51,7 @@ public class ConnectionManager implements Closeable {
 	 */
 	@Override
 	public synchronized void close() {
-		Util.debug("Closing all MySQL connections");
+		Util.debug("Closing all database connections");
 		final Enumeration<JDCConnection> conns = connections.elements();
 		while (conns.hasMoreElements()) {
 			final JDCConnection conn = conns.nextElement();
@@ -67,16 +69,16 @@ public class ConnectionManager implements Closeable {
 		JDCConnection conn;
 		for (int i = 0; i < connections.size(); i++) {
 			conn = connections.get(i);
-			if (conn.lease()) {
-				if (conn.isValid())
-					return conn;
-				Util.debug("Removing dead MySQL connection");
+				if (conn.lease()) {
+					if (conn.isValid())
+						return conn;
+				Util.debug("Removing dead database connection");
 				connections.remove(conn);
 				conn.terminate();
 			}
 		}
-		Util.debug("No available MySQL connections, attempting to create new one");
-		conn = new JDCConnection(DriverManager.getConnection(url, user, password));
+		Util.debug("No available database connections, attempting to create a new one");
+		conn = new JDCConnection(createConnection());
 		conn.lease();
 		if (!conn.isValid()) {
 			conn.terminate();
@@ -84,6 +86,30 @@ public class ConnectionManager implements Closeable {
 		}
 		connections.add(conn);
 		return conn;
+	}
+
+	private Connection createConnection() throws SQLException {
+		if ("sqlite".equals(dbType))
+			return DriverManager.getConnection(url);
+		return DriverManager.getConnection(url, user, password);
+	}
+
+	private void loadDriver(String dbType) throws ClassNotFoundException {
+		if ("sqlite".equals(dbType)) {
+			try {
+				Class.forName("org.sqlite.JDBC");
+			} catch (ClassNotFoundException ex) {
+				Util.warning("SQLite JDBC driver class not found explicitly; relying on JDBC auto-registration");
+			}
+			return;
+		}
+
+		// Prefer modern MySQL driver, but keep legacy fallback for older environments.
+		try {
+			Class.forName("com.mysql.cj.jdbc.Driver");
+		} catch (ClassNotFoundException ex) {
+			Class.forName("com.mysql.jdbc.Driver");
+		}
 	}
 
     /**

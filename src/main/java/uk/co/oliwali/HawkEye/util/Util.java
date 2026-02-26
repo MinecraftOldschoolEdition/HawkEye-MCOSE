@@ -283,7 +283,11 @@ public class Util {
 		//Player
 		if (entity instanceof Player) return ((Player) entity).getName();
 		//Other
-		else return entity.getType().getName();
+		else {
+			String name = entity.getClass().getSimpleName();
+			if (name.startsWith("Craft") && name.length() > 5) name = name.substring(5);
+			return name.length() > 0 ? name : "Entity";
+		}
 	}
 
 	/**

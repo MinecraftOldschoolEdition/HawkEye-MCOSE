@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.sk89q.worldedit.bukkit.WorldEditPlugin;
-
 import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -56,7 +54,6 @@ public class HawkEye extends JavaPlugin {
 	public MonitorWorldListener monitorWorldListener = new MonitorWorldListener(this);
 	public ToolListener toolListener = new ToolListener();
 	public static List<BaseCommand> commands = new ArrayList<BaseCommand>();
-	public static WorldEditPlugin worldEdit = null;
 	public static ContainerAccessManager containerManager;
 
 	/**
@@ -190,13 +187,12 @@ public class HawkEye extends JavaPlugin {
 	 */
 	private void checkDependencies(PluginManager pm) {
 
-        //Check if WorldEdit is loaded
+        // WorldEdit integration is intentionally disabled for this server API target.
         Plugin we = pm.getPlugin("WorldEdit");
-        if (we != null) {
-        	worldEdit = (WorldEditPlugin)we;
-        	Util.info("WorldEdit found, selection rollbacks enabled");
-        }
-        else Util.info("WARNING! WorldEdit not found, WorldEdit selection rollbacks disabled until WorldEdit is available");
+        if (we != null)
+        	Util.info("WorldEdit detected, but selection rollback integration is disabled on this server build");
+        else
+        	Util.info("WorldEdit not found, selection rollback integration remains disabled");
 
 	}
 
@@ -232,7 +228,7 @@ public class HawkEye extends JavaPlugin {
         commands.add(new PreviewCancelCommand());
         commands.add(new PreviewCommand());
         commands.add(new RollbackCommand());
-        // if (worldEdit != null) commands.add(new WorldEditRollbackCommand());
+        // commands.add(new WorldEditRollbackCommand());
         commands.add(new UndoCommand());
         commands.add(new RebuildCommand());
         commands.add(new DeleteCommand());
