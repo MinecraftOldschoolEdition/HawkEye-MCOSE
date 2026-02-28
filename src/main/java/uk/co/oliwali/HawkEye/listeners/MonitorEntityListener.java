@@ -30,6 +30,7 @@ import uk.co.oliwali.HawkEye.HawkEye;
 import uk.co.oliwali.HawkEye.database.DataManager;
 import uk.co.oliwali.HawkEye.entry.BlockEntry;
 import uk.co.oliwali.HawkEye.entry.DataEntry;
+import uk.co.oliwali.HawkEye.util.BlockUtil;
 import uk.co.oliwali.HawkEye.util.Config;
 import uk.co.oliwali.HawkEye.util.ExplosionOriginTracker;
 import uk.co.oliwali.HawkEye.util.FireOriginTracker;
@@ -101,12 +102,8 @@ public class MonitorEntityListener extends HawkEyeListener {
 
 			//Log item drops
 			if (Config.LogDeathDrops) {
-				String data = null;
 				for (ItemStack stack : event.getDrops()) {
-					if (stack.getData() != null)
-						data = stack.getAmount() + "x " + stack.getTypeId() + ":" + stack.getData().getData();
-				    else
-				    	data = stack.getAmount() + "x " + stack.getTypeId();
+					String data = stack.getAmount() + "x " + BlockUtil.getItemString(stack);
 				    DataManager.addEntry(new DataEntry(victim, DataType.ITEM_DROP, victim.getLocation(), data));
 				}
 			}

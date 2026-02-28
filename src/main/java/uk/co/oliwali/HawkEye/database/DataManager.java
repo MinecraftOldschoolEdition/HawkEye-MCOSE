@@ -11,6 +11,7 @@ import java.util.Map.Entry;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import uk.co.oliwali.HawkEye.DataType;
 import uk.co.oliwali.HawkEye.HawkEye;
@@ -32,6 +33,9 @@ public class DataManager extends TimerTask {
 	public static Timer cleanseTimer = null;
 	public static final HashMap<String, Integer> dbPlayers = new HashMap<String, Integer>();
 	public static final HashMap<String, Integer> dbWorlds = new HashMap<String, Integer>();
+	private static DataManager manager;
+	private static final Object flushLock = new Object();
+	private static final AtomicBoolean immediateFlushRunning = new AtomicBoolean(false);
 
 	/**
 	 * Initiates database connection pool, checks tables, starts cleansing utility
@@ -41,6 +45,7 @@ public class DataManager extends TimerTask {
 	 */
 	public DataManager(HawkEye instance) throws Exception {
 
+		manager = this;
 		Util.info("Initializing database backend: " + Config.DbType + " (" + Config.DbUrl + ")");
 		connections = new ConnectionManager(Config.DbUrl, Config.DbUser, Config.DbPassword);
 		JDCConnection initialConnection = getConnection();
@@ -75,6 +80,26 @@ public class DataManager extends TimerTask {
 			connections.close();
 		if (cleanseTimer != null) cleanseTimer.cancel();
 		if (loggingTimer != null) loggingTimer.cancel();
+	}
+
+	/**
+	 * Requests an immediate asynchronous flush of queued entries.
+	 * Used for event types where operators expect near-instant query visibility.
+	 */
+	public static void requestImmediateFlush() {
+		final DataManager current = manager;
+		if (current == null || queue.isEmpty())
+			return;
+		if (!immediateFlushRunning.compareAndSet(false, true))
+			return;
+		Thread flushThread = new Thread(new Runnable() {
+			public void run() {
+				try { current.run(); }
+				finally { immediateFlushRunning.set(false); }
+			}
+		}, "HawkEye-ImmediateFlush");
+		flushThread.setDaemon(true);
+		flushThread.start();
 	}
 
 	/**
@@ -357,6 +382,7 @@ public class DataManager extends TimerTask {
 	 */
 	@Override
 	public void run() {
+		synchronized (flushLock) {
 		if (queue.isEmpty())
 			return;
 		JDCConnection conn = getConnection();
@@ -415,6 +441,7 @@ public class DataManager extends TimerTask {
 				Util.severe("Unable to close SQL connection: " + ex);
 			}
 
+		}
 		}
 
 	}

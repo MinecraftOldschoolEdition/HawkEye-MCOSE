@@ -4,6 +4,9 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -86,13 +89,57 @@ public class ToolManager {
 		}
 
 		Vector vec = Util.getSimpleLocation(loc).toVector();
+		Block linkedChest = getLinkedDoubleChest(loc.getBlock());
 
-		parser.loc = vec;
-		parser.minLoc = null;
-		parser.maxLoc = null;
+		if (linkedChest != null) {
+			int x1 = loc.getBlockX();
+			int y1 = loc.getBlockY();
+			int z1 = loc.getBlockZ();
+			int x2 = linkedChest.getX();
+			int y2 = linkedChest.getY();
+			int z2 = linkedChest.getZ();
+
+			parser.loc = null;
+			parser.minLoc = new Vector(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
+			parser.maxLoc = new Vector(Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2));
+		} else {
+			parser.loc = vec;
+			parser.minLoc = null;
+			parser.maxLoc = null;
+		}
+
 		parser.worlds = new String[]{ loc.getWorld().getName() };
 		new SearchQuery(new SearchCallback(SessionManager.getSession(player)), parser, SearchDir.DESC);
+		Util.sendMessage(player, "&7Use &c/hawk page <number>&7 to view more inspect results.");
 
+	}
+
+	private static Block getLinkedDoubleChest(Block block) {
+		if (block == null || !isChest(block.getType()))
+			return null;
+
+		BlockFace[] faces = new BlockFace[] {
+			BlockFace.NORTH,
+			BlockFace.SOUTH,
+			BlockFace.EAST,
+			BlockFace.WEST
+		};
+
+		for (BlockFace face : faces) {
+			Block relative = block.getRelative(face);
+			if (relative != null && isChest(relative.getType()))
+				return relative;
+		}
+
+		return null;
+	}
+
+	private static boolean isChest(Material material) {
+		if (material == null)
+			return false;
+
+		String name = material.name();
+		return name.equals("CHEST") || name.equals("TRAPPED_CHEST");
 	}
 
 	/**

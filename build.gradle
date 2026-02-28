@@ -1,0 +1,80 @@
+plugins {
+    id 'java'
+}
+
+group = 'uk.co.oliwali'
+version = '1.0.7c'
+
+def uberbukkitVersion = providers.gradleProperty('uberbukkitVersion').orElse('2.0.2').get()
+def uberbukkitCoordinates = providers.gradleProperty('uberbukkitCoordinates').orElse("com.github.moresteck:uberbukkit:${uberbukkitVersion}").get()
+def vaultCoordinates = providers.gradleProperty('vaultCoordinates').orElse('com.github.MilkBowl:VaultAPI:1.7.1').get()
+def uberbukkitJarProperty = providers.gradleProperty('uberbukkitJar').orNull
+
+def localVaultJar = file('lib/Vault.jar')
+def localUbbJar = file("lib/uberbukkit-${uberbukkitVersion}.jar")
+def siblingUbbJar = file("../uberbukkit-mcose/build/libs/uberbukkit-${uberbukkitVersion}.jar")
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+repositories {
+    mavenCentral()
+    mavenLocal()
+    maven { url = uri('https://jitpack.io') }
+    maven { url = uri('https://hub.spigotmc.org/nexus/content/repositories/snapshots/') }
+}
+
+dependencies {
+    if (uberbukkitJarProperty != null && !uberbukkitJarProperty.trim().isEmpty()) {
+        def explicitUbbJar = file(uberbukkitJarProperty)
+        if (!explicitUbbJar.exists()) {
+            throw new GradleException("The configured uberbukkitJar does not exist: ${explicitUbbJar}")
+        }
+        compileOnly files(explicitUbbJar)
+    }
+    else if (localUbbJar.exists()) {
+        compileOnly files(localUbbJar)
+    }
+    else if (siblingUbbJar.exists()) {
+        compileOnly files(siblingUbbJar)
+    }
+    else {
+        compileOnly uberbukkitCoordinates
+    }
+
+    if (localVaultJar.exists()) {
+        compileOnly files(localVaultJar)
+    }
+    else {
+        compileOnly vaultCoordinates
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    if (JavaVersion.current().isJava9Compatible()) {
+        options.release.set(8)
+    }
+}
+
+sourceSets {
+    main {
+        java.srcDirs = ['src/main/java']
+        resources.srcDirs = ['src/main/resources']
+    }
+}
+
+tasks.processResources {
+    filteringCharset = 'UTF-8'
+    filesMatching(['plugin.yml', 'config.yml']) {
+        expand(version: project.version, project: [version: project.version])
+    }
+}
+
+tasks.jar {
+    archiveBaseName.set('HawkEye')
+    archiveVersion.set('')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

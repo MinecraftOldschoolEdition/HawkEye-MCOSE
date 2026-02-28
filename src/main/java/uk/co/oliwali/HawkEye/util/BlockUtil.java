@@ -46,9 +46,21 @@ public class BlockUtil {
 	public static String getItemString(ItemStack stack) {
 		if (stack == null)
 			return "0";
-		if (stack.getData() != null && stack.getData().getData() != 0)
-			return stack.getTypeId() + ":" + stack.getData().getData();
-		return Integer.toString(stack.getTypeId());
+		int typeId = stack.getTypeId();
+
+		short durability = 0;
+		try {
+			durability = stack.getDurability();
+		} catch (Throwable ignored) { }
+		if (durability != 0)
+			return typeId + ":" + durability;
+
+		try {
+			if (stack.getData() != null && stack.getData().getData() != 0)
+				return typeId + ":" + stack.getData().getData();
+		} catch (Throwable ignored) { }
+
+		return Integer.toString(typeId);
 	}
 
 	/**
@@ -59,9 +71,15 @@ public class BlockUtil {
 	 */
 	public static ItemStack itemStringToStack(String item, Integer amount) {
 		String[] itemArr = item.split(":");
-		ItemStack stack = new ItemStack(Integer.parseInt(itemArr[0]), amount);
-		if (itemArr.length > 1)
-			stack.setData(new MaterialData(Integer.parseInt(itemArr[0]), Byte.parseByte(itemArr[1])));
+		int typeId = Integer.parseInt(itemArr[0]);
+		ItemStack stack = new ItemStack(typeId, amount);
+		if (itemArr.length > 1) {
+			short durability = (short) Integer.parseInt(itemArr[1]);
+			stack.setDurability(durability);
+			try {
+				stack.setData(new MaterialData(typeId, (byte) durability));
+			} catch (Throwable ignored) { }
+		}
 		return stack;
 	}
 
@@ -75,12 +93,27 @@ public class BlockUtil {
 			return "0";
 		String[] blockArr = blockData.split(":");
 		if (!Util.isInteger(blockArr[0])) return blockData;
-		Material material = Material.getMaterial(Integer.parseInt(blockArr[0]));
+		int typeId = Integer.parseInt(blockArr[0]);
+		Material material = Material.getMaterial(typeId);
 		if (material == null)
+		{
+			String legacyName = getLegacyItemName(typeId);
+			if (legacyName != null) {
+				if (blockArr.length > 1)
+					return legacyName + ":" + blockArr[1];
+				return legacyName;
+			}
 			return blockData;
+		}
 		if (blockArr.length > 1)
 			return material.name() + ":" + blockArr[1];
 		else return material.name();
+	}
+
+	private static String getLegacyItemName(int typeId) {
+		if (typeId >= 2256 && typeId <= 2267)
+			return "MUSIC_DISC";
+		return null;
 	}
 
 	/**

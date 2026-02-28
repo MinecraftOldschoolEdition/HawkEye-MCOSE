@@ -3,19 +3,37 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PLUGINS_DIR="${HOME}/Developer/server/plugins"
-TARGET_JAR="${SCRIPT_DIR}/target/HawkEye.jar"
 
-if ! command -v mvn >/dev/null 2>&1; then
-    echo "Error: mvn is not available in PATH." >&2
-    exit 1
-fi
+GRADLEW="${SCRIPT_DIR}/gradlew"
+MAVEN_JAR="${SCRIPT_DIR}/target/HawkEye.jar"
+GRADLE_JAR="${SCRIPT_DIR}/build/libs/HawkEye.jar"
+TARGET_JAR=""
 
-echo "Building HawkEye..."
-(cd "$SCRIPT_DIR" && mvn -DskipTests package)
+if [ -x "$GRADLEW" ]; then
+    echo "Building HawkEye with Gradle wrapper..."
+    (cd "$SCRIPT_DIR" && "$GRADLEW" --no-daemon clean jar)
 
-if [ ! -f "$TARGET_JAR" ]; then
-    echo "Error: expected plugin jar was not found at ${TARGET_JAR}." >&2
-    exit 1
+    if [ -f "$GRADLE_JAR" ]; then
+        TARGET_JAR="$GRADLE_JAR"
+    else
+        echo "Error: expected plugin jar was not found at ${GRADLE_JAR}." >&2
+        exit 1
+    fi
+else
+    if ! command -v mvn >/dev/null 2>&1; then
+        echo "Error: neither Gradle wrapper nor mvn is available in PATH." >&2
+        exit 1
+    fi
+
+    echo "Gradle wrapper not found, building HawkEye with Maven fallback..."
+    (cd "$SCRIPT_DIR" && mvn -DskipTests package)
+
+    if [ -f "$MAVEN_JAR" ]; then
+        TARGET_JAR="$MAVEN_JAR"
+    else
+        echo "Error: expected plugin jar was not found at ${MAVEN_JAR}." >&2
+        exit 1
+    fi
 fi
 
 mkdir -p "$PLUGINS_DIR"

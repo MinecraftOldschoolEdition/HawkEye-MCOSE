@@ -325,11 +325,7 @@ public class MonitorPlayerListener extends HawkEyeListener {
 	public void onPlayerDropItem(PlayerDropItemEvent event) {
 		Player player = event.getPlayer();
 		ItemStack stack = event.getItemDrop().getItemStack();
-		String data = null;
-		if (stack.getData() != null)
-			data = stack.getAmount() + "x " + stack.getTypeId() + ":" + stack.getData().getData();
-		else
-			data = stack.getAmount() + "x " + stack.getTypeId();
+		String data = stack.getAmount() + "x " + BlockUtil.getItemString(stack);
 		DataManager.addEntry(new DataEntry(player, DataType.ITEM_DROP, player.getLocation(), data));
 	}
 
@@ -337,11 +333,7 @@ public class MonitorPlayerListener extends HawkEyeListener {
 	public void onPlayerPickupItem(PlayerPickupItemEvent event) {
 		Player player = event.getPlayer();
 		ItemStack stack = event.getItem().getItemStack();
-		String data = null;
-		if (stack.getData() != null)
-			data = stack.getAmount() + "x " + stack.getTypeId() + ":" + stack.getData().getData();
-		else
-			data = stack.getAmount() + "x " + stack.getTypeId();
+		String data = stack.getAmount() + "x " + BlockUtil.getItemString(stack);
 		DataManager.addEntry(new DataEntry(player, DataType.ITEM_PICKUP, player.getLocation(), data));
 	}
 
