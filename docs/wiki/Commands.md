@@ -3,41 +3,35 @@
 See also: [Permission Nodes](Permission-Nodes.md)
 
 ## Overview
-HawkEye commands are routed through the primary root command `/hawk`.
+HawkEye commands are primarily run with `/hawk`.
 
-Root aliases:
-- `/hawkeye`
-- `/he`
-- `/hk`
-- `/ha`
-
-Extra top-level command aliases:
-- `/inspect` -> alias of `/hawk tool`
-- `/rollback <parameters>` -> alias of `/hawk rollback <parameters>`
+You can also run:
+- `/inspect` for inspect mode
+- `/rollback <parameters>` for rollback actions
 
 If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ## Quick Index
 
-| Command | Alias | Description | Permission node | Player only? | Console usable? |
-| --- | --- | --- | --- | --- | --- |
-| `/hawk help` | Root aliases apply | Lists HawkEye commands/help | None (`permission() == true`) | No | Yes |
-| `/hawk search <parameters>` | Root aliases apply | Search HawkEye database | `hawkeye.search` | No | Yes |
-| `/hawk page <page>` | Root aliases apply | Show a page from latest search | `hawkeye.page` | No | Yes |
-| `/hawk tpto <id>` | Root aliases apply | Teleport to a result location | `hawkeye.tpto` | Yes | No |
-| `/hawk here [radius] [player]` | Root aliases apply | Search around your location | `hawkeye.search` | Yes | No |
-| `/hawk tool` | Root aliases apply | Toggle inspect tool | `hawkeye.tool` | Yes | No |
-| `/hawk tool bind <parameters>` | Root aliases apply | Bind search parameters to tool | `hawkeye.tool.bind` | Yes | No |
-| `/hawk tool reset` | Root aliases apply | Reset bound tool parameters | `hawkeye.tool.bind` | Yes | No |
-| `/hawk preview <parameters>` | Root aliases apply | Preview a rollback (local only) | `hawkeye.preview` | Yes | No |
-| `/hawk preview apply` | Root aliases apply | Apply previewed rollback globally | `hawkeye.preview` | Yes | No |
-| `/hawk preview cancel` | Root aliases apply | Cancel preview and undo local changes | `hawkeye.preview` | Yes | No |
-| `/hawk rollback <parameters>` | Root aliases apply | Roll back changes globally | `hawkeye.rollback` | Yes | No |
-| `/hawk undo` | Root aliases apply | Undo your previous rollback | `hawkeye.rollback` | Yes | No |
-| `/hawk rebuild <parameters>` | Root aliases apply | Re-apply (rebuild) changes | `hawkeye.rebuild` | Yes | No |
-| `/hawk delete <parameters>` | Root aliases apply | Delete matching database entries | `hawkeye.delete` | No | Yes |
-| `/inspect` | Top-level alias | Alias for `/hawk tool` | `hawkeye.tool` | Yes | No |
-| `/rollback <parameters>` | Top-level alias | Alias for `/hawk rollback <parameters>` | `hawkeye.rollback` | Yes | No |
+| Command | Description | Permission node | Player only? | Console usable? |
+| --- | --- | --- | --- | --- |
+| `/hawk help` | Shows command list you can use; `help <command>` shows detailed usage for one command. | None (`permission() == true`) | No | Yes |
+| `/hawk search <parameters>` | Queries logged actions with filters and stores results for paging. | `hawkeye.search` | No | Yes |
+| `/hawk page <page>` | Shows a specific page from your most recent search/inspect result set. | `hawkeye.page` | No | Yes |
+| `/hawk tpto <id>` | Teleports you to the world/location of a specific log entry ID. | `hawkeye.tpto` | Yes | No |
+| `/hawk here [radius] [player]` | Searches here-capable actions around your current location using radius + optional player filter. | `hawkeye.search` | Yes | No |
+| `/hawk tool` | Toggles inspect mode; lets you click/place the tool block to query logs at a location. | `hawkeye.tool` | Yes | No |
+| `/hawk tool bind <parameters>` | Saves search filters to inspect mode so each inspect uses those filters automatically. | `hawkeye.tool.bind` | Yes | No |
+| `/hawk tool reset` | Restores inspect-mode filters to configured defaults. | `hawkeye.tool.bind` | Yes | No |
+| `/hawk preview <parameters>` | Runs a local-only rollback preview visible to you before applying globally. | `hawkeye.preview` | Yes | No |
+| `/hawk preview apply` | Applies your active preview results to the real world. | `hawkeye.preview` | Yes | No |
+| `/hawk preview cancel` | Cancels your active preview and reverts local previewed changes. | `hawkeye.preview` | Yes | No |
+| `/hawk rollback <parameters>` | Rolls back matching logged changes globally. | `hawkeye.rollback` | Yes | No |
+| `/hawk undo` | Reverses your last rollback/rebuild edit set. | `hawkeye.rollback` | Yes | No |
+| `/hawk rebuild <parameters>` | Re-applies matching historical changes in rebuild order. | `hawkeye.rebuild` | Yes | No |
+| `/hawk delete <parameters>` | Permanently deletes matching entries from the HawkEye database. | `hawkeye.delete` | No | Yes |
+| `/inspect` | Direct inspect command that toggles tool mode for block-based lookups. | `hawkeye.tool` | Yes | No |
+| `/rollback <parameters>` | Direct rollback command form for global rollbacks. | `hawkeye.rollback` | Yes | No |
 
 ## Parameter Reference
 
@@ -70,7 +64,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk help`
 - Syntax: `/hawk help [command]`
-- Description: Lists all HawkEye commands, or help for one command.
+- Description: Displays available HawkEye commands based on your permissions; when a command name is provided, it shows that command’s usage and detailed help text.
 - Required permission: None (`permission() == true`).
 - Example:
   - `/hawk help`
@@ -80,7 +74,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk search <parameters>`
 - Syntax: `/hawk search <parameters>`
-- Description: Searches the HawkEye database.
+- Description: Parses your filters (`a/p/u/w/l/r/f/t`) and runs a database search in descending time order, then saves those results as your current pageable result set.
 - Required permission: `hawkeye.search`
 - Example:
   - `/hawk search u:Player789 r:20 t:1h`
@@ -91,7 +85,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk page <page>`
 - Syntax: `/hawk page <page>`
-- Description: Displays a page from your latest search results.
+- Description: Reads your most recent saved result set and prints that page of entries (5 entries per page) in the formatted in-game log view.
 - Required permission: `hawkeye.page`
 - Example:
   - `/hawk page 2`
@@ -100,7 +94,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk tpto <id>`
 - Syntax: `/hawk tpto <id>`
-- Description: Teleports you to the location of a data entry.
+- Description: Looks up the specified entry ID, validates that the world exists, and teleports you to that exact logged coordinate.
 - Required permission: `hawkeye.tpto`
 - Example:
   - `/hawk tpto 12345`
@@ -109,7 +103,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk here [radius] [player]`
 - Syntax: `/hawk here [radius] [player]`
-- Description: Searches recent "here-capable" actions around your location.
+- Description: Builds a location-centered search around your player position using the provided radius (or default radius) and optional player filter, limited to here-capable actions.
 - Required permission: `hawkeye.search`
 - Example:
   - `/hawk here`
@@ -121,7 +115,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk tool`
 - Syntax: `/hawk tool`
-- Description: Enables/disables HawkEye inspect tool.
+- Description: Enables/disables inspect mode; when enabled, HawkEye can provide location-specific history when you left-click a block or place the configured tool block.
 - Required permission: `hawkeye.tool`
 - Example:
   - `/hawk tool`
@@ -130,7 +124,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk tool bind <parameters>`
 - Syntax: `/hawk tool bind <parameters>`
-- Description: Binds search parameters to the inspect tool.
+- Description: Validates and stores search parameters for inspect mode so future inspect clicks use those filters automatically instead of default action filters.
 - Required permission: `hawkeye.tool.bind`
 - Example:
   - `/hawk tool bind a:block-place,block-break t:1d`
@@ -142,7 +136,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk tool reset`
 - Syntax: `/hawk tool reset`
-- Description: Resets tool parameters to configured defaults.
+- Description: Clears custom inspect bindings and restores inspect filters from `general.default-tool-command`.
 - Required permission: `hawkeye.tool.bind`
 - Example:
   - `/hawk tool reset`
@@ -151,7 +145,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk preview <parameters>`
 - Syntax: `/hawk preview <parameters>`
-- Description: Previews rollback changes to the executing player only.
+- Description: Finds rollback-capable matching entries and applies them as a local preview visible only to you, without changing the world for other players.
 - Required permission: `hawkeye.preview`
 - Example:
   - `/hawk preview u:Player789 r:20 t:30m`
@@ -163,7 +157,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk preview apply`
 - Syntax: `/hawk preview apply`
-- Description: Applies the currently previewed rollback globally.
+- Description: Takes your current preview result set and executes it as a global rollback against the world.
 - Required permission: `hawkeye.preview`
 - Example:
   - `/hawk preview apply`
@@ -172,7 +166,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk preview cancel`
 - Syntax: `/hawk preview cancel`
-- Description: Cancels preview rollback and undoes local preview changes.
+- Description: Cancels your active preview by undoing the local preview edits that were shown only to you.
 - Required permission: `hawkeye.preview`
 - Example:
   - `/hawk preview cancel`
@@ -181,7 +175,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk rollback <parameters>`
 - Syntax: `/hawk rollback <parameters>`
-- Description: Rolls back matching changes globally.
+- Description: Finds rollback-capable matching entries and executes a global rollback task that edits the real world state.
 - Required permission: `hawkeye.rollback`
 - Example:
   - `/hawk rollback u:Player789 r:30 t:2h`
@@ -192,7 +186,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk undo`
 - Syntax: `/hawk undo`
-- Description: Reverses your previous rollback.
+- Description: Replays stored undo state from your previous rollback/rebuild operation to reverse those edits.
 - Required permission: `hawkeye.rollback`
 - Example:
   - `/hawk undo`
@@ -201,7 +195,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk rebuild <parameters>`
 - Syntax: `/hawk rebuild <parameters>`
-- Description: Re-applies matching changes (inverse of rollback direction).
+- Description: Finds rollback-capable matching entries and reapplies them (rebuild) in ascending order to restore prior changes.
 - Required permission: `hawkeye.rebuild`
 - Example:
   - `/hawk rebuild u:Player789 r:20 t:1h`
@@ -212,7 +206,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/hawk delete <parameters>`
 - Syntax: `/hawk delete <parameters>`
-- Description: Permanently removes matching entries from the HawkEye database.
+- Description: Runs a filtered delete query that permanently removes matching HawkEye records from the database.
 - Required permission: `hawkeye.delete`
 - Example:
   - `/hawk delete a:chat t:7d`
@@ -223,7 +217,7 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/inspect`
 - Syntax: `/inspect`
-- Description: Top-level alias that dispatches directly to `/hawk tool`.
+- Description: Starts/stops inspect mode directly, equivalent behavior to using the tool toggle command flow.
 - Required permission: `hawkeye.tool`
 - Example:
   - `/inspect`
@@ -233,13 +227,13 @@ If you run `/hawk` with no arguments, HawkEye defaults to `/hawk help`.
 
 ### `/rollback <parameters>`
 - Syntax: `/rollback <parameters>`
-- Description: Top-level alias that dispatches directly to `/hawk rollback <parameters>`.
+- Description: Runs the same rollback workflow as `/hawk rollback`, using the shorter direct command form.
 - Required permission: `hawkeye.rollback`
 - Example:
   - `/rollback u:Player789 r:20 t:1h`
 - Notes:
   - Player-only command.
-  - This is direct command routing via plugin command handling, not a chat alias/rewriter.
+  - This is the short direct command form of `/hawk rollback`.
 
 ## Inactive Compatibility Note
 `/hawk werollback` exists as a stub class in source, but it is not registered in `HawkEye.registerCommands()` and is unsupported on this server build.

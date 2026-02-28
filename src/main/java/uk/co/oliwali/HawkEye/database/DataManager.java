@@ -36,6 +36,8 @@ public class DataManager extends TimerTask {
 	private static DataManager manager;
 	private static final Object flushLock = new Object();
 	private static final AtomicBoolean immediateFlushRunning = new AtomicBoolean(false);
+	private static final int SQLITE_BUSY_MAX_RETRIES = 8;
+	private static final long SQLITE_BUSY_RETRY_DELAY_MS = 75L;
 
 	/**
 	 * Initiates database connection pool, checks tables, starts cleansing utility
@@ -205,6 +207,36 @@ public class DataManager extends TimerTask {
 		}
 	}
 
+	public static boolean isSqliteBackend() {
+		return "sqlite".equalsIgnoreCase(Config.DbType);
+	}
+
+	public static boolean isSqliteBusy(Throwable throwable) {
+		Throwable cursor = throwable;
+		while (cursor != null) {
+			if (cursor instanceof SQLException) {
+				SQLException sqlEx = (SQLException) cursor;
+				String message = sqlEx.getMessage();
+				if (sqlEx.getErrorCode() == 5)
+					return true;
+				if (message != null && message.toLowerCase().contains("database is locked"))
+					return true;
+			}
+			if (cursor.getCause() == cursor)
+				break;
+			cursor = cursor.getCause();
+		}
+		return false;
+	}
+
+	public static void sleepQuietly(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException ignored) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
 	/**
 	 * Creates a {@link DataEntry} from the inputted {ResultSet}
 	 * @param res
@@ -231,42 +263,68 @@ public class DataManager extends TimerTask {
 	 * Adds a player to the database
 	 */
 	private boolean addPlayer(String name) {
-		JDCConnection conn = null;
-		try {
-			Util.debug("Attempting to add player '" + name + "' to database");
-			conn = getConnection();
-			conn.createStatement().execute(ignoreInsertKeyword() + " INTO `" + Config.DbPlayerTable + "` (player) VALUES ('" + name + "');");
-		} catch (SQLException ex) {
-			Util.severe("Unable to add player to database: " + ex);
-			return false;
-		} finally {
-			if (conn != null)
-				conn.close();
+		for (int attempt = 1; attempt <= SQLITE_BUSY_MAX_RETRIES; attempt++) {
+			JDCConnection conn = null;
+			Statement stmnt = null;
+			try {
+				Util.debug("Attempting to add player '" + name + "' to database");
+				conn = getConnection();
+				if (conn == null)
+					return false;
+				stmnt = conn.createStatement();
+				stmnt.execute(ignoreInsertKeyword() + " INTO `" + Config.DbPlayerTable + "` (player) VALUES ('" + name + "');");
+			} catch (SQLException ex) {
+				if (isSqliteBackend() && isSqliteBusy(ex) && attempt < SQLITE_BUSY_MAX_RETRIES) {
+					sleepQuietly(SQLITE_BUSY_RETRY_DELAY_MS * attempt);
+					continue;
+				}
+				Util.severe("Unable to add player to database: " + ex);
+				return false;
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+				} catch (SQLException ignored) { }
+				if (conn != null)
+					conn.close();
+			}
+			return updateDbLists();
 		}
-		if (!updateDbLists())
-			return false;
-		return true;
+		return false;
 	}
 
 	/**
 	 * Adds a world to the database
 	 */
 	private boolean addWorld(String name) {
-		JDCConnection conn = null;
-		try {
-			Util.debug("Attempting to add world '" + name + "' to database");
-			conn = getConnection();
-			conn.createStatement().execute(ignoreInsertKeyword() + " INTO `" + Config.DbWorldTable + "` (world) VALUES ('" + name + "');");
-		} catch (SQLException ex) {
-			Util.severe("Unable to add world to database: " + ex);
-			return false;
-		} finally {
-			if (conn != null)
-				conn.close();
+		for (int attempt = 1; attempt <= SQLITE_BUSY_MAX_RETRIES; attempt++) {
+			JDCConnection conn = null;
+			Statement stmnt = null;
+			try {
+				Util.debug("Attempting to add world '" + name + "' to database");
+				conn = getConnection();
+				if (conn == null)
+					return false;
+				stmnt = conn.createStatement();
+				stmnt.execute(ignoreInsertKeyword() + " INTO `" + Config.DbWorldTable + "` (world) VALUES ('" + name + "');");
+			} catch (SQLException ex) {
+				if (isSqliteBackend() && isSqliteBusy(ex) && attempt < SQLITE_BUSY_MAX_RETRIES) {
+					sleepQuietly(SQLITE_BUSY_RETRY_DELAY_MS * attempt);
+					continue;
+				}
+				Util.severe("Unable to add world to database: " + ex);
+				return false;
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+				} catch (SQLException ignored) { }
+				if (conn != null)
+					conn.close();
+			}
+			return updateDbLists();
 		}
-		if (!updateDbLists())
-			return false;
-		return true;
+		return false;
 	}
 
 	/**
@@ -274,32 +332,41 @@ public class DataManager extends TimerTask {
 	 * @return true on success, false on failure
 	 */
 	private boolean updateDbLists() {
-		JDCConnection conn = null;
-		Statement stmnt = null;
-		try {
-			conn = getConnection();
-			stmnt = conn.createStatement();
-			ResultSet res = stmnt.executeQuery("SELECT * FROM `" + Config.DbPlayerTable + "`;");
-			while (res.next())
-				dbPlayers.put(res.getString("player"), res.getInt("player_id"));
-			res = stmnt.executeQuery("SELECT * FROM `" + Config.DbWorldTable + "`;");
-			while (res.next())
-				dbWorlds.put(res.getString("world"), res.getInt("world_id"));
-		} catch (SQLException ex) {
-			Util.severe("Unable to update local data lists from database: " + ex);
-			return false;
-		} finally {
+		for (int attempt = 1; attempt <= SQLITE_BUSY_MAX_RETRIES; attempt++) {
+			JDCConnection conn = null;
+			Statement stmnt = null;
 			try {
-				if (stmnt != null)
-					stmnt.close();
-				if (conn != null)
-					conn.close();
+				conn = getConnection();
+				if (conn == null)
+					return false;
+				stmnt = conn.createStatement();
+				ResultSet res = stmnt.executeQuery("SELECT * FROM `" + Config.DbPlayerTable + "`;");
+				while (res.next())
+					dbPlayers.put(res.getString("player"), res.getInt("player_id"));
+				res = stmnt.executeQuery("SELECT * FROM `" + Config.DbWorldTable + "`;");
+				while (res.next())
+					dbWorlds.put(res.getString("world"), res.getInt("world_id"));
+				return true;
 			} catch (SQLException ex) {
-				Util.severe("Unable to close SQL connection: " + ex);
-			}
+				if (isSqliteBackend() && isSqliteBusy(ex) && attempt < SQLITE_BUSY_MAX_RETRIES) {
+					sleepQuietly(SQLITE_BUSY_RETRY_DELAY_MS * attempt);
+					continue;
+				}
+				Util.severe("Unable to update local data lists from database: " + ex);
+				return false;
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+					if (conn != null)
+						conn.close();
+				} catch (SQLException ex) {
+					Util.severe("Unable to close SQL connection: " + ex);
+				}
 
+			}
 		}
-		return true;
+		return false;
 	}
 
 	/**
@@ -352,7 +419,7 @@ public class DataManager extends TimerTask {
 	}
 
 	private boolean isSqlite() {
-		return "sqlite".equalsIgnoreCase(Config.DbType);
+		return isSqliteBackend();
 	}
 
 	private String ignoreInsertKeyword() {
@@ -383,65 +450,111 @@ public class DataManager extends TimerTask {
 	@Override
 	public void run() {
 		synchronized (flushLock) {
-		if (queue.isEmpty())
-			return;
-		JDCConnection conn = getConnection();
-		PreparedStatement stmnt = null;
-		try {
-			while (!queue.isEmpty()) {
+			if (queue.isEmpty())
+				return;
 
-				DataEntry entry = queue.poll();
-
-				//Sort out player IDs
-				if (!dbPlayers.containsKey(entry.getPlayer()) && !addPlayer(entry.getPlayer())) {
-					Util.debug("Player '" + entry.getPlayer() + "' not found, skipping entry");
-					continue;
-				}
-				if (!dbWorlds.containsKey(entry.getWorld()) && !addWorld(entry.getWorld())) {
-					Util.debug("World '" + entry.getWorld() + "' not found, skipping entry");
-					continue;
-				}
-
-				//If player ID is unable to be found, continue
-				if (entry.getPlayer() == null || dbPlayers.get(entry.getPlayer()) == null) {
-					Util.debug("No player found, skipping entry");
-					continue;
-				}
-
-				//If we are re-inserting we need to also insert the data ID
-				if (entry.getDataId() > 0) {
-					stmnt = conn.prepareStatement("INSERT into `" + Config.DbHawkEyeTable + "` (date, player_id, action, world_id, x, y, z, data, plugin, data_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);");
-					stmnt.setInt(10, entry.getDataId());
-				}
-				else
-					stmnt = conn.prepareStatement("INSERT into `" + Config.DbHawkEyeTable + "` (date, player_id, action, world_id, x, y, z, data, plugin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);");
-				stmnt.setString(1, entry.getDate());
-				stmnt.setInt(2, dbPlayers.get(entry.getPlayer()));
-				stmnt.setInt(3, entry.getType().getId());
-				stmnt.setInt(4, dbWorlds.get(entry.getWorld()));
-				stmnt.setDouble(5, entry.getX());
-				stmnt.setDouble(6, entry.getY());
-				stmnt.setDouble(7, entry.getZ());
-				stmnt.setString(8, entry.getSqlData());
-				stmnt.setString(9, entry.getPlugin());
-				stmnt.executeUpdate();
-				stmnt.close();
-			}
-			if (conn != null)
-				conn.close();
-		} catch (Exception ex) {
-			Util.severe("Exception: " + ex);
-		} finally {
+			JDCConnection conn = null;
+			PreparedStatement stmnt = null;
+			int busyRetries = 0;
 			try {
-				if (stmnt != null)
-					stmnt.close();
-				if (conn != null)
-					conn.close();
-			} catch (Exception ex) {
-				Util.severe("Unable to close SQL connection: " + ex);
-			}
+				conn = getConnection();
+				if (conn == null)
+					return;
 
-		}
+				while (true) {
+					DataEntry entry = queue.peek();
+					if (entry == null)
+						break;
+
+					try {
+						//Sort out player IDs
+						if (!dbPlayers.containsKey(entry.getPlayer()) && !addPlayer(entry.getPlayer())) {
+							if (isSqliteBackend()) {
+								Util.debug("Deferring queued entry due to temporary player lookup failure");
+								break;
+							}
+							Util.debug("Player '" + entry.getPlayer() + "' not found, dropping entry");
+							queue.poll();
+							continue;
+						}
+						if (!dbWorlds.containsKey(entry.getWorld()) && !addWorld(entry.getWorld())) {
+							if (isSqliteBackend()) {
+								Util.debug("Deferring queued entry due to temporary world lookup failure");
+								break;
+							}
+							Util.debug("World '" + entry.getWorld() + "' not found, dropping entry");
+							queue.poll();
+							continue;
+						}
+
+						//If player ID is unable to be found, continue
+						if (entry.getPlayer() == null || dbPlayers.get(entry.getPlayer()) == null) {
+							Util.debug("No player found, dropping entry");
+							queue.poll();
+							continue;
+						}
+
+						//If we are re-inserting we need to also insert the data ID
+						if (entry.getDataId() > 0) {
+							stmnt = conn.prepareStatement("INSERT into `" + Config.DbHawkEyeTable + "` (date, player_id, action, world_id, x, y, z, data, plugin, data_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);");
+							stmnt.setInt(10, entry.getDataId());
+						}
+						else
+							stmnt = conn.prepareStatement("INSERT into `" + Config.DbHawkEyeTable + "` (date, player_id, action, world_id, x, y, z, data, plugin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);");
+						stmnt.setString(1, entry.getDate());
+						stmnt.setInt(2, dbPlayers.get(entry.getPlayer()));
+						stmnt.setInt(3, entry.getType().getId());
+						stmnt.setInt(4, dbWorlds.get(entry.getWorld()));
+						stmnt.setDouble(5, entry.getX());
+						stmnt.setDouble(6, entry.getY());
+						stmnt.setDouble(7, entry.getZ());
+						stmnt.setString(8, entry.getSqlData());
+						stmnt.setString(9, entry.getPlugin());
+						stmnt.executeUpdate();
+						stmnt.close();
+						stmnt = null;
+						queue.poll();
+						busyRetries = 0;
+					} catch (Exception ex) {
+						if (isSqliteBackend() && isSqliteBusy(ex)) {
+							if (stmnt != null) {
+								try {
+									stmnt.close();
+								} catch (Exception ignored) { }
+								stmnt = null;
+							}
+							busyRetries++;
+							if (busyRetries <= SQLITE_BUSY_MAX_RETRIES) {
+								Util.debug("SQLite busy during log flush, retrying (" + busyRetries + "/" + SQLITE_BUSY_MAX_RETRIES + ")");
+								sleepQuietly(SQLITE_BUSY_RETRY_DELAY_MS * busyRetries);
+								continue;
+							}
+							Util.warning("SQLite remained busy during log flush; deferring queued entries until next cycle");
+							break;
+						}
+
+						Util.severe("Exception while flushing queued entry: " + ex);
+						if (stmnt != null) {
+							try {
+								stmnt.close();
+							} catch (Exception ignored) { }
+							stmnt = null;
+						}
+						queue.poll();
+						busyRetries = 0;
+					}
+				}
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+					if (conn != null)
+						conn.close();
+				} catch (Exception ex) {
+					Util.severe("Unable to close SQL connection: " + ex);
+				}
+
+			}
 		}
 
 	}

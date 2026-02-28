@@ -1,6 +1,6 @@
 # HawkEye Permission Nodes
 
-See also: [Commands](Commands.md)
+See also: [Commands](https://github.com/MinecraftOldschoolEdition/HawkEye-MCOSE/wiki/Commands)
 
 ## Overview
 HawkEye permission checks are performed in `Permission.java`, while grouped and child nodes are declared in `plugin.yml`.

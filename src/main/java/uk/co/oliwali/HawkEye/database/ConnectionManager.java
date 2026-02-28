@@ -4,6 +4,7 @@ import java.io.Closeable;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Enumeration;
 import java.util.Vector;
 
@@ -89,9 +90,30 @@ public class ConnectionManager implements Closeable {
 	}
 
 	private Connection createConnection() throws SQLException {
-		if ("sqlite".equals(dbType))
-			return DriverManager.getConnection(url);
+		if ("sqlite".equals(dbType)) {
+			Connection conn = DriverManager.getConnection(url);
+			configureSqliteConnection(conn);
+			return conn;
+		}
 		return DriverManager.getConnection(url, user, password);
+	}
+
+	private void configureSqliteConnection(Connection conn) {
+		Statement stmnt = null;
+		try {
+			stmnt = conn.createStatement();
+			stmnt.execute("PRAGMA busy_timeout=30000;");
+			stmnt.execute("PRAGMA journal_mode=WAL;");
+			stmnt.execute("PRAGMA synchronous=NORMAL;");
+		} catch (SQLException ex) {
+			Util.warning("Unable to apply SQLite connection settings: " + ex);
+		} finally {
+			if (stmnt != null) {
+				try {
+					stmnt.close();
+				} catch (SQLException ignored) { }
+			}
+		}
 	}
 
 	private void loadDriver(String dbType) throws ClassNotFoundException {

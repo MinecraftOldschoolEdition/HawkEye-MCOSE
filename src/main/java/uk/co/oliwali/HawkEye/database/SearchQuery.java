@@ -172,53 +172,67 @@ public class SearchQuery extends Thread {
 		//Set up some stuff for the search
 		ResultSet res;
 		List<DataEntry> results = new ArrayList<DataEntry>();
-		JDCConnection conn = DataManager.getConnection();
-		PreparedStatement stmnt = null;
 		int deleted = 0;
+		int maxAttempts = DataManager.isSqliteBackend() ? 8 : 1;
 
-		try {
-
-			//Execute query
-			stmnt = conn.prepareStatement(sql);
-
-			Util.debug("Preparing statement");
-			for (int i = 0; i < binds.size(); i++)
-				stmnt.setObject(i + 1, binds.get(i));
-
-			Util.debug("Searching: " + stmnt.toString());
-
-			if (delete) {
-				Util.debug("Deleting entries");
-				deleted = stmnt.executeUpdate();
-			} else {
-				res = stmnt.executeQuery();
-
-				Util.debug("Getting results");
-
-				//Retrieve results
-				while (res.next())
-					results.add(DataManager.createEntryFromRes(res));
-
-				//If ascending, reverse results
-				if (dir == SearchDir.ASC)
-					Collections.reverse(results);
-			}
-		} catch (Exception ex) {
-			Util.severe("Error executing MySQL query: " + ex);
-			ex.printStackTrace();
-			callBack.error(SearchError.MYSQL_ERROR, "Error executing MySQL query: " + ex);
-			return;
-		} finally {
+		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+			JDCConnection conn = null;
+			PreparedStatement stmnt = null;
 			try {
-				if (stmnt != null)
-					stmnt.close();
-				if (conn != null)
-					conn.close();
-			} catch (SQLException ex) {
-				Util.severe("Unable to close SQL connection: " + ex);
-				callBack.error(SearchError.MYSQL_ERROR, "Unable to close SQL connection: " + ex);
-			}
 
+				conn = DataManager.getConnection();
+				if (conn == null)
+					throw new SQLException("Unable to acquire database connection");
+
+				//Execute query
+				stmnt = conn.prepareStatement(sql);
+
+				Util.debug("Preparing statement");
+				for (int i = 0; i < binds.size(); i++)
+					stmnt.setObject(i + 1, binds.get(i));
+
+				Util.debug("Searching: " + stmnt.toString());
+
+				if (delete) {
+					Util.debug("Deleting entries");
+					deleted = stmnt.executeUpdate();
+				} else {
+					results.clear();
+					res = stmnt.executeQuery();
+
+					Util.debug("Getting results");
+
+					//Retrieve results
+					while (res.next())
+						results.add(DataManager.createEntryFromRes(res));
+
+					//If ascending, reverse results
+					if (dir == SearchDir.ASC)
+						Collections.reverse(results);
+				}
+				break;
+			} catch (Exception ex) {
+				if (DataManager.isSqliteBackend() && DataManager.isSqliteBusy(ex) && attempt < maxAttempts) {
+					Util.debug("SQLite busy during search, retrying (" + attempt + "/" + maxAttempts + ")");
+					DataManager.sleepQuietly(75L * attempt);
+					continue;
+				}
+				Util.severe("Error executing MySQL query: " + ex);
+				ex.printStackTrace();
+				callBack.error(SearchError.MYSQL_ERROR, "Error executing MySQL query: " + ex);
+				return;
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+					if (conn != null)
+						conn.close();
+				} catch (SQLException ex) {
+					Util.severe("Unable to close SQL connection: " + ex);
+					callBack.error(SearchError.MYSQL_ERROR, "Unable to close SQL connection: " + ex);
+				}
+
+			}
 		}
 
 		Util.debug(results.size() + " results found");
