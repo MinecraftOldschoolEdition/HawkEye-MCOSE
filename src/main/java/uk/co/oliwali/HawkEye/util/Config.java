@@ -109,7 +109,10 @@ public class Config {
 
 		// Ensure log toggles exist even when config.yml is first generated from an empty file.
 		for (DataType type : DataType.values()) {
-			config.getBoolean("log." + type.getConfigName(), defaultLogState(type));
+			String path = "log." + type.getConfigName();
+			if (config.getProperty(path) == null)
+				config.setProperty(path, defaultLogState(type));
+			config.getBoolean(path, defaultLogState(type));
 		}
 
 		config.save();

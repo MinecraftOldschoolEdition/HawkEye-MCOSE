@@ -62,12 +62,18 @@ public class SearchQuery extends Thread {
 		if (parser.players.size() >= 1) {
 			List<Integer> pids = new ArrayList<Integer>();
 			List<Integer> npids = new ArrayList<Integer>();
-			for (String player : parser.players) {
+			for (String token : parser.players) {
+				boolean exclude = token.startsWith("!");
+				String searchToken = exclude ? token.substring(1) : token;
+				if (searchToken.length() == 0)
+					continue;
 				for (Map.Entry<String, Integer> entry : DataManager.dbPlayers.entrySet()) {
-					if (entry.getKey().toLowerCase().contains(player.toLowerCase()))
-						pids.add(entry.getValue());
-					else if (entry.getKey().toLowerCase().contains(player.replace("!", "").toLowerCase()))
-						npids.add(entry.getValue());
+					if (tokenMatchesPlayer(entry.getKey(), searchToken)) {
+						if (exclude)
+							addUnique(npids, entry.getValue());
+						else
+							addUnique(pids, entry.getValue());
+					}
 				}
 			}
 			//Include players
@@ -227,6 +233,37 @@ public class SearchQuery extends Thread {
 
 		Util.debug("Search complete");
 
+	}
+
+	private static void addUnique(List<Integer> ids, Integer value) {
+		if (!ids.contains(value))
+			ids.add(value);
+	}
+
+	private static boolean tokenMatchesPlayer(String dbPlayerName, String token) {
+		if (dbPlayerName == null || token == null)
+			return false;
+
+		if (token.startsWith("#")) {
+			String normalizedToken = normalizeEntityToken(token.substring(1));
+			if (normalizedToken.length() == 0)
+				return false;
+			String normalizedPlayer = normalizeEntityToken(dbPlayerName);
+			return normalizedPlayer.contains(normalizedToken);
+		}
+
+		return dbPlayerName.toLowerCase().contains(token.toLowerCase());
+	}
+
+	private static String normalizeEntityToken(String value) {
+		StringBuilder sb = new StringBuilder();
+		String lower = value == null ? "" : value.toLowerCase();
+		for (int i = 0; i < lower.length(); i++) {
+			char c = lower.charAt(i);
+			if (Character.isLetterOrDigit(c))
+				sb.append(c);
+		}
+		return sb.toString();
 	}
 
 	/**

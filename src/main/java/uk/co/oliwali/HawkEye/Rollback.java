@@ -49,7 +49,17 @@ public class Rollback implements Runnable {
 		//Start rollback
 		session.setDoingRollback(true);
 		Util.sendMessage(session.getSender(), "&cAttempting to rollback &7" + session.getRollbackResults().size() + "&c results");
-		timerID = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(Bukkit.getServer().getPluginManager().getPlugin("HawkEye"), this, 1, 2);
+		try {
+			timerID = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(Bukkit.getServer().getPluginManager().getPlugin("HawkEye"), this, 1, 2);
+			if (timerID < 0) {
+				session.setDoingRollback(false);
+				Util.sendMessage(session.getSender(), "&cRollback failed to start");
+			}
+		} catch (Throwable ex) {
+			session.setDoingRollback(false);
+			Util.severe("Unable to start rollback task: " + ex);
+			Util.sendMessage(session.getSender(), "&cRollback failed to start; check console for details");
+		}
 
 	}
 
@@ -58,67 +68,95 @@ public class Rollback implements Runnable {
 	 * Contains appropriate methods of catching errors and notifying the player
 	 */
 	public void run() {
+		try {
+			//Start rollback process
+			int i = 0;
+			while (i < 200 && rollbackQueue.hasNext()) {
+				i++;
 
-		//Start rollback process
-		int i = 0;
-		while (i < 200 && rollbackQueue.hasNext()) {
-			i++;
+				DataEntry entry = rollbackQueue.next();
+				try {
+					//If the action can't be rolled back, skip this entry
+					if (entry.getType() == null || !entry.getType().canRollback())
+						continue;
 
-			DataEntry entry = rollbackQueue.next();
+					//If the world doesn't exist, skip this entry
+					World world = HawkEye.server.getWorld(entry.getWorld());
+					if (world == null)
+						continue;
 
-			//If the action can't be rolled back, skip this entry
-			if (entry.getType() == null || !entry.getType().canRollback())
-				continue;
+					//Get some data from the entry
+					Location loc = new Location(world, entry.getX(), entry.getY(), entry.getZ());
+					Block block = world.getBlockAt(loc);
+					BlockState state = safeGetState(block, entry);
 
-			//If the world doesn't exist, skip this entry
-			World world = HawkEye.server.getWorld(entry.getWorld());
-			if (world == null)
-				continue;
-
-			//Get some data from the entry
-			Location loc = new Location(world, entry.getX(), entry.getY(), entry.getZ());
-			Block block = world.getBlockAt(loc);
-			BlockState state = block.getState();
-
-			//Attempt global rollback
-			if (rollbackType == RollbackType.GLOBAL && entry.rollback(world.getBlockAt(loc))) {
-				entry.setUndoState(state);
-				undo.add(entry);
+					//Attempt global rollback
+					if (rollbackType == RollbackType.GLOBAL && entry.rollback(world.getBlockAt(loc))) {
+						entry.setUndoState(state);
+						undo.add(entry);
+					}
+					//Local rollback preview
+					else if (rollbackType == RollbackType.LOCAL && entry.rollbackPlayer(block, (Player)session.getSender())) {
+						entry.setUndoState(state);
+						undo.add(entry);
+					}
+				} catch (Throwable ex) {
+					Util.severe("Rollback entry failed (" + describeEntry(entry) + "): " + ex);
+				}
 			}
-			//Local rollback preview
-			else if (rollbackType == RollbackType.LOCAL && entry.rollbackPlayer(block, (Player)session.getSender())) {
-				entry.setUndoState(state);
-				undo.add(entry);
+
+			//Check if rollback is finished
+			if (!rollbackQueue.hasNext()) {
+
+				//End timer
+				Bukkit.getServer().getScheduler().cancelTask(timerID);
+
+				session.setDoingRollback(false);
+				session.setRollbackResults(undo);
+
+				//Store undo results and notify player
+				if (rollbackType == RollbackType.GLOBAL) {
+					Util.sendMessage(session.getSender(), "&cRollback complete, &7" + undo.size() + "&c edits performed");
+					Util.sendMessage(session.getSender(), "&cUndo this rollback using &7/hawk undo");
+					//Delete data if told to
+					if (Config.DeleteDataOnRollback)
+						DataManager.deleteEntries(undo);
+				}
+				else {
+					Util.sendMessage(session.getSender(), "&cRollback preview complete, &7" + undo.size() + "&c edits performed to you");
+					Util.sendMessage(session.getSender(), "&cType &7/hawk apply&c to make these changes permanent or &7/hawk cancel&c to cancel");
+				}
+
+				Util.debug("Rollback complete, " + undo.size() + " edits performed");
+
 			}
-
-		}
-
-		//Check if rollback is finished
-		if (!rollbackQueue.hasNext()) {
-
-			//End timer
+		} catch (Throwable ex) {
 			Bukkit.getServer().getScheduler().cancelTask(timerID);
-
 			session.setDoingRollback(false);
-			session.setRollbackResults(undo);
-
-			//Store undo results and notify player
-			if (rollbackType == RollbackType.GLOBAL) {
-				Util.sendMessage(session.getSender(), "&cRollback complete, &7" + undo.size() + "&c edits performed");
-				Util.sendMessage(session.getSender(), "&cUndo this rollback using &7/hawk undo");
-				//Delete data if told to
-				if (Config.DeleteDataOnRollback)
-					DataManager.deleteEntries(undo);
-			}
-			else {
-				Util.sendMessage(session.getSender(), "&cRollback preview complete, &7" + undo.size() + "&c edits performed to you");
-				Util.sendMessage(session.getSender(), "&cType &7/hawk apply&c to make these changes permanent or &7/hawk cancel&c to cancel");
-			}
-
-			Util.debug("Rollback complete, " + undo.size() + " edits performed");
-
+			Util.severe("Rollback task aborted: " + ex);
+			Util.sendMessage(session.getSender(), "&cRollback failed due to an internal error; check console");
 		}
 
+	}
+
+	private String describeEntry(DataEntry entry) {
+		if (entry == null)
+			return "entry=null";
+		return "id=" + entry.getDataId()
+				+ ", type=" + entry.getType()
+				+ ", world=" + entry.getWorld()
+				+ ", x=" + entry.getX()
+				+ ", y=" + entry.getY()
+				+ ", z=" + entry.getZ();
+	}
+
+	private BlockState safeGetState(Block block, DataEntry entry) {
+		try {
+			return block.getState();
+		} catch (Throwable ex) {
+			Util.severe("Unable to capture undo state (" + describeEntry(entry) + "): " + ex);
+			return null;
+		}
 	}
 
 	public enum RollbackType {

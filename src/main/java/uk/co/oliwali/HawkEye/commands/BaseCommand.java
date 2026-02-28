@@ -97,7 +97,15 @@ public abstract class BaseCommand {
 	 * Displays the help information for this command
 	 */
 	public void sendUsage() {
-		Util.sendMessage(sender, "&c/"+usedCommand+" " + name + " " + usage);
+		String command = usedCommand == null ? "" : usedCommand.trim();
+		String subCommand = name == null ? "" : name.trim();
+		if (subCommand.length() > 0) {
+			if (command.length() == 0)
+				command = subCommand;
+			else if (!subCommand.equalsIgnoreCase(command) && !subCommand.toLowerCase().startsWith(command.toLowerCase() + " "))
+				command = command + " " + subCommand;
+		}
+		Util.sendMessage(sender, "&c/" + command + " " + usage);
 	}
 
 }

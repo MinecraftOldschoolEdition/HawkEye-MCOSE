@@ -44,7 +44,17 @@ public class Rebuild implements Runnable {
 		//Start rollback
 		session.setDoingRollback(true);
 		Util.sendMessage(session.getSender(), "&cAttempting to rebuild &7" + session.getRollbackResults().size() + "&c results");
-		timerID = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(Bukkit.getServer().getPluginManager().getPlugin("HawkEye"), this, 1, 2);
+		try {
+			timerID = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(Bukkit.getServer().getPluginManager().getPlugin("HawkEye"), this, 1, 2);
+			if (timerID < 0) {
+				session.setDoingRollback(false);
+				Util.sendMessage(session.getSender(), "&cRebuild failed to start");
+			}
+		} catch (Throwable ex) {
+			session.setDoingRollback(false);
+			Util.severe("Unable to start rebuild task: " + ex);
+			Util.sendMessage(session.getSender(), "&cRebuild failed to start; check console for details");
+		}
 
 	}
 
@@ -53,50 +63,69 @@ public class Rebuild implements Runnable {
 	 * Contains appropriate methods of catching errors and notifying the player
 	 */
 	public void run() {
+		try {
+			//Start rollback process
+			int i = 0;
+			while (i < 200 && rebuildQueue.hasNext()) {
+				i++;
 
-		//Start rollback process
-		int i = 0;
-		while (i < 200 && rebuildQueue.hasNext()) {
-			i++;
+				DataEntry entry = rebuildQueue.next();
+				try {
+					//If the action can't be rolled back, skip this entry
+					if (entry.getType() == null || !entry.getType().canRollback())
+						continue;
 
-			DataEntry entry = rebuildQueue.next();
+					//If the world doesn't exist, skip this entry
+					World world = HawkEye.server.getWorld(entry.getWorld());
+					if (world == null)
+						continue;
 
-			//If the action can't be rolled back, skip this entry
-			if (entry.getType() == null || !entry.getType().canRollback())
-				continue;
+					//Get some data from the entry
+					Location loc = new Location(world, entry.getX(), entry.getY(), entry.getZ());
+					Block block = world.getBlockAt(loc);
 
-			//If the world doesn't exist, skip this entry
-			World world = HawkEye.server.getWorld(entry.getWorld());
-			if (world == null)
-				continue;
+					//Rebuild it
+					entry.rebuild(block);
 
-			//Get some data from the entry
-			Location loc = new Location(world, entry.getX(), entry.getY(), entry.getZ());
-			Block block = world.getBlockAt(loc);
+					counter++;
+				} catch (Throwable ex) {
+					Util.severe("Rebuild entry failed (" + describeEntry(entry) + "): " + ex);
+				}
+			}
 
-			//Rebuild it
-			entry.rebuild(block);
+			//Check if rollback is finished
+			if (!rebuildQueue.hasNext()) {
 
-			counter++;
+				//End timer
+				Bukkit.getServer().getScheduler().cancelTask(timerID);
 
-		}
+				session.setDoingRollback(false);
+				session.setRollbackResults(undo);
 
-		//Check if rollback is finished
-		if (!rebuildQueue.hasNext()) {
+				Util.sendMessage(session.getSender(), "&cRebuild complete, &7" + counter + "&c edits performed");
+				Util.sendMessage(session.getSender(), "&cUndo this rebuild using &7/hawk undo");
 
-			//End timer
+				Util.debug("Rebuild complete, " + counter + " edits performed");
+
+			}
+		} catch (Throwable ex) {
 			Bukkit.getServer().getScheduler().cancelTask(timerID);
-
 			session.setDoingRollback(false);
-			session.setRollbackResults(undo);
-
-			Util.sendMessage(session.getSender(), "&cRebuild complete, &7" + counter + "&c edits performed");
-			Util.sendMessage(session.getSender(), "&cUndo this rebuild using &7/hawk undo");
-
-			Util.debug("Rebuild complete, " + counter + " edits performed");
-
+			Util.severe("Rebuild task aborted: " + ex);
+			Util.sendMessage(session.getSender(), "&cRebuild failed due to an internal error; check console");
 		}
 
+	}
+
+	private String describeEntry(DataEntry entry) {
+		if (entry == null)
+			return "entry=null";
+		return "id=" + entry.getDataId()
+				+ ", type=" + entry.getType()
+				+ ", world=" + entry.getWorld()
+				+ ", x=" + entry.getX()
+				+ ", y=" + entry.getY()
+				+ ", z=" + entry.getZ();
 	}
 
 }

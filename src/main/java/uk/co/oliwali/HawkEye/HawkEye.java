@@ -244,21 +244,39 @@ public class HawkEye extends JavaPlugin {
 	 */
 	@Override
 	public boolean onCommand(CommandSender sender, Command cmd, String commandLabel, String args[]) {
-		if (cmd.getName().equalsIgnoreCase("hawk")) {
+		String commandName = cmd.getName().toLowerCase();
+		if (commandName.equals("hawk")) {
 			if (args.length == 0)
 				args = new String[]{"help"};
-			outer:
-			for (BaseCommand command : commands.toArray(new BaseCommand[0])) {
-				String[] cmds = command.name.split(" ");
-				for (int i = 0; i < cmds.length; i++)
-					if (i >= args.length || !cmds[i].equalsIgnoreCase(args[i])) continue outer;
-				return command.run(this, sender, args, commandLabel);
-			}
-			new HelpCommand().run(this, sender, args, commandLabel);
-			return true;
+			return dispatchCommand(sender, commandLabel, args);
 		}
+
+		if (commandName.equals("inspect")) {
+			return dispatchCommand(sender, commandLabel, new String[]{"tool"});
+		}
+
+		if (commandName.equals("rollback")) {
+			String[] translated = new String[args.length + 1];
+			translated[0] = "rollback";
+			if (args.length > 0)
+				System.arraycopy(args, 0, translated, 1, args.length);
+			return dispatchCommand(sender, commandLabel, translated);
+		}
+
 		return false;
 
+	}
+
+	private boolean dispatchCommand(CommandSender sender, String commandLabel, String[] args) {
+		outer:
+		for (BaseCommand command : commands.toArray(new BaseCommand[0])) {
+			String[] cmds = command.name.split(" ");
+			for (int i = 0; i < cmds.length; i++)
+				if (i >= args.length || !cmds[i].equalsIgnoreCase(args[i])) continue outer;
+			return command.run(this, sender, args, commandLabel);
+		}
+		new HelpCommand().run(this, sender, args, commandLabel);
+		return true;
 	}
 
 }

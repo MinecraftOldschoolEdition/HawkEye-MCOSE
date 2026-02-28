@@ -19,9 +19,20 @@ public class BlockUtil {
 	 * @return string representing the block
 	 */
 	public static String getBlockString(Block block) {
-		return getBlockString(block.getState());
+		if (block == null)
+			return "0";
+		int typeId = block.getTypeId();
+		byte data = 0;
+		try {
+			data = block.getData();
+		} catch (Throwable ignored) { }
+		if (data != 0)
+			return typeId + ":" + data;
+		return Integer.toString(typeId);
 	}
 	public static String getBlockString(BlockState block) {
+		if (block == null)
+			return "0";
 		if (block.getRawData() != 0)
 			return block.getTypeId() + ":" + block.getRawData();
 		return Integer.toString(block.getTypeId());
@@ -33,6 +44,8 @@ public class BlockUtil {
 	 * @return string representing the item
 	 */
 	public static String getItemString(ItemStack stack) {
+		if (stack == null)
+			return "0";
 		if (stack.getData() != null && stack.getData().getData() != 0)
 			return stack.getTypeId() + ":" + stack.getData().getData();
 		return Integer.toString(stack.getTypeId());
@@ -58,11 +71,16 @@ public class BlockUtil {
 	 * @return
 	 */
 	public static String getBlockStringName(String blockData) {
+		if (blockData == null)
+			return "0";
 		String[] blockArr = blockData.split(":");
 		if (!Util.isInteger(blockArr[0])) return blockData;
+		Material material = Material.getMaterial(Integer.parseInt(blockArr[0]));
+		if (material == null)
+			return blockData;
 		if (blockArr.length > 1)
-			return Material.getMaterial(Integer.parseInt(blockArr[0])).name() + ":" + blockArr[1];
-		else return Material.getMaterial(Integer.parseInt(blockArr[0])).name();
+			return material.name() + ":" + blockArr[1];
+		else return material.name();
 	}
 
 	/**

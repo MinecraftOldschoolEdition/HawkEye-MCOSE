@@ -1,10 +1,15 @@
 package uk.co.oliwali.HawkEye.callbacks;
 
-import org.bukkit.command.CommandSender;
+import java.util.List;
 
+import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.Plugin;
+
+import uk.co.oliwali.HawkEye.HawkEye;
 import uk.co.oliwali.HawkEye.PlayerSession;
 import uk.co.oliwali.HawkEye.Rebuild;
 import uk.co.oliwali.HawkEye.database.SearchQuery.SearchError;
+import uk.co.oliwali.HawkEye.entry.DataEntry;
 import uk.co.oliwali.HawkEye.util.Util;
 
 /**
@@ -24,8 +29,24 @@ public class RebuildCallback extends BaseCallback {
 
 	@Override
 	public void execute() {
-		session.setRollbackResults(results);
-		new Rebuild(session);
+		final List<DataEntry> resultSnapshot = results;
+		try {
+			Plugin plugin = HawkEye.server.getPluginManager().getPlugin("HawkEye");
+			if (plugin == null) {
+				Util.severe("Unable to start rebuild: HawkEye plugin instance not found");
+				Util.sendMessage(session.getSender(), "&cRebuild failed to start");
+				return;
+			}
+			HawkEye.server.getScheduler().scheduleSyncDelayedTask(plugin, new Runnable() {
+				public void run() {
+					session.setRollbackResults(resultSnapshot);
+					new Rebuild(session);
+				}
+			});
+		} catch (Throwable ex) {
+			Util.severe("Unable to dispatch rebuild to main thread: " + ex);
+			Util.sendMessage(session.getSender(), "&cRebuild failed to start; check console");
+		}
 	}
 
 	@Override

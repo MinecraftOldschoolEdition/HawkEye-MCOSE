@@ -1,6 +1,7 @@
 package uk.co.oliwali.HawkEye.util;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map.Entry;
@@ -100,22 +101,39 @@ public class InventoryUtil {
 	public static String createChangeString(List<HashMap<String,Integer>> ops) {
 
 		if (ops.size() == 0) return "";
-		String changeString = "";
 
 		//Loop through ops
 		List<String> add = new ArrayList<String>();
 		for (Entry<String, Integer> item : ops.get(0).entrySet())
-			add.add(item.getValue() + "x " + BlockUtil.getBlockStringName(item.getKey()));
+			add.add(item.getValue() + "x " + prettifyItemName(BlockUtil.getBlockStringName(item.getKey())));
 		List<String> sub = new ArrayList<String>();
 		for (Entry<String, Integer> item : ops.get(1).entrySet())
-			sub.add(item.getValue() + "x " + BlockUtil.getBlockStringName(item.getKey()));
+			sub.add(item.getValue() + "x " + prettifyItemName(BlockUtil.getBlockStringName(item.getKey())));
+
+		Collections.sort(add);
+		Collections.sort(sub);
 
 		//Build string
-		if (add.size() > 0) changeString += "&a+(" + Util.join(add, ", ") + ")";
-		if (sub.size() > 0) changeString += "&4-(" + Util.join(sub, ", ") + ")";
+		List<String> parts = new ArrayList<String>();
+		if (add.size() > 0)
+			parts.add("&a+ " + Util.join(add, ", "));
+		if (sub.size() > 0)
+			parts.add("&4- " + Util.join(sub, ", "));
+		if (parts.size() == 0)
+			return "&7(no item changes)";
+		return Util.join(parts, " &8| ");
 
-		return changeString;
+	}
 
+	private static String prettifyItemName(String name) {
+		if (name == null)
+			return "UNKNOWN";
+		int dataSep = name.indexOf(':');
+		if (dataSep < 0)
+			return name.replace('_', ' ');
+		String item = name.substring(0, dataSep).replace('_', ' ');
+		String data = name.substring(dataSep);
+		return item + data;
 	}
 
 	/**

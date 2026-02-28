@@ -9,6 +9,12 @@ commands:
     description: Track those griefers like a bird of prey!
     aliases: [hawkeye,he,hk,ha]
     usage: /<command> help
+  inspect:
+    description: Toggle the HawkEye inspect tool (alias for /hawk tool)
+    usage: /inspect
+  rollback:
+    description: Roll back changes (alias for /hawk rollback)
+    usage: /rollback <parameters>
 permissions:
     hawkeye.*:
         description: Gives access to all HawkEye commands

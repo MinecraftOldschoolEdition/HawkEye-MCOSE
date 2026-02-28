@@ -1,7 +1,10 @@
 package uk.co.oliwali.HawkEye;
 
+import java.text.DecimalFormat;
+import java.util.ArrayList;
 import java.util.List;
 
+import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 
 import uk.co.oliwali.HawkEye.entry.DataEntry;
@@ -13,6 +16,10 @@ import uk.co.oliwali.HawkEye.util.Util.CustomColor;
  * @author oliverw92
  */
 public class DisplayManager {
+
+	private static final int MAX_RESULTS_PER_PAGE = 5;
+	private static final int MAX_LINE_VISIBLE = 56;
+	private static final DecimalFormat COORD_FORMAT = new DecimalFormat("0.##");
 
 	/**
 	 * Displays a page of data from the specified {@link PlayerSession} search results.
@@ -30,8 +37,8 @@ public class DisplayManager {
 		}
 
 		//Work out max pages. Return if page is higher than max pages
-		int maxLines = 6;
-		int maxPages = (int)Math.ceil((double)results.size() / 6);
+		int maxLines = MAX_RESULTS_PER_PAGE;
+		int maxPages = (int)Math.ceil((double)results.size() / maxLines);
 		if (page > maxPages || page < 1)
 			return;
 
@@ -43,8 +50,9 @@ public class DisplayManager {
 				break;
 			DataEntry entry = results.get(i);
 
-			sendLine(session.getSender(), "&cid:" + entry.getDataId() + " &7" + entry.getDate().substring(5) + " &c" + entry.getPlayer() + " &7" + entry.getType().getConfigName());
-			sendLine(session.getSender(), "   &cLoc: &7" + entry.getWorld() + "-" + entry.getX() + "," + entry.getY() + "," + entry.getZ() + " &cData: &7" + entry.getStringData());
+			sendLine(session.getSender(), formatHeaderLine(entry));
+			sendLine(session.getSender(), formatLocationLine(entry));
+			sendLine(session.getSender(), formatDataLine(entry));
 		}
 		Util.sendMessage(session.getSender(), "&8-----------------------------------------------------");
 		return;
@@ -56,17 +64,82 @@ public class DisplayManager {
 	 * @param line text to send
 	 */
 	public static void sendLine(CommandSender sender, String line) {
-		int len = 68;
-		if (line.length() < len)
-			Util.sendMessage(sender, "&8| " + line);
-		else {
-			CustomColor lastColor = CustomColor.WHITE;
-			for (int i = 0; i < line.length(); i+=len) {
-				String str = (i+len>line.length()?line.substring(i):line.substring(i, i+len));
-				Util.sendMessage(sender, "&8| " + lastColor.getCustom() + str);
-				lastColor = Util.getLastColor(str);
+		if (line == null)
+			line = "";
+		List<String> wrapped = wrapLine(line, MAX_LINE_VISIBLE);
+		CustomColor lastColor = CustomColor.WHITE;
+		for (String str : wrapped) {
+			String output = lastColor.getCustom() + str;
+			Util.sendMessage(sender, "&8| " + output);
+			lastColor = Util.getLastColor(output);
+		}
+	}
+
+	private static String formatHeaderLine(DataEntry entry) {
+		String date = entry.getDate();
+		if (date != null && date.length() > 5)
+			date = date.substring(5);
+		String action = entry.getType().getConfigName().replace('-', ' ');
+		return "&c#" + entry.getDataId() + " &8| &7" + date + " &8| &c" + entry.getPlayer() + " &8| &7" + action;
+	}
+
+	private static String formatLocationLine(DataEntry entry) {
+		return " &8-> &cLoc:&7 " + entry.getWorld() + " &8(&7" + formatCoord(entry.getX()) + ", " + formatCoord(entry.getY()) + ", " + formatCoord(entry.getZ()) + "&8)";
+	}
+
+	private static String formatDataLine(DataEntry entry) {
+		String data = entry.getStringData();
+		if (data == null || data.trim().length() == 0)
+			data = "&7(none)";
+		else if (entry.getType() == DataType.OPEN_CONTAINER && Util.isInteger(data.trim())) {
+			Material containerType = Material.getMaterial(Integer.parseInt(data.trim()));
+			if (containerType != null)
+				data = containerType.name().replace('_', ' ');
+		}
+		return " &8-> &cData:&7 " + data;
+	}
+
+	private static String formatCoord(double value) {
+		if (Math.abs(value - Math.rint(value)) < 0.000001D)
+			return Integer.toString((int)Math.round(value));
+		return COORD_FORMAT.format(value);
+	}
+
+	private static List<String> wrapLine(String line, int maxVisibleLen) {
+		List<String> lines = new ArrayList<String>();
+		String[] words = line.split(" ");
+		String current = "";
+
+		for (String word : words) {
+			if (word.length() == 0)
+				continue;
+			String candidate = current.length() == 0 ? word : current + " " + word;
+			if (current.length() == 0 || visibleLength(candidate) <= maxVisibleLen)
+				current = candidate;
+			else {
+				lines.add(current);
+				current = word;
 			}
 		}
+
+		if (current.length() > 0)
+			lines.add(current);
+		if (lines.size() == 0)
+			lines.add(line);
+		return lines;
+	}
+
+	private static int visibleLength(String value) {
+		int count = 0;
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if ((c == '&' || c == '\u00A7') && i + 1 < value.length()) {
+				i++;
+				continue;
+			}
+			count++;
+		}
+		return count;
 	}
 
 }

@@ -62,7 +62,7 @@ public class SearchParser {
 						throw new IllegalArgumentException("Invalid argument format: &7" + arg);
 
 					// No arg specified, treat as player
-					players.add(arg);
+					addPlayerToken(arg);
 					continue;
 				}
 
@@ -89,7 +89,7 @@ public class SearchParser {
 				String[] values = arg.split(",");
 
 				// Players
-				if (lastParam.equals("p")) for (String p : values) players.add(p);
+				if (lastParam.equals("p") || lastParam.equals("u")) for (String p : values) addPlayerToken(p);
 				// Worlds
 				else if (lastParam.equals("w")) worlds = values;
 				// Filters
@@ -212,6 +212,37 @@ public class SearchParser {
 
 		//Sort out locations
 		parseLocations();
+	}
+
+	private void addPlayerToken(String token) {
+		String normalized = normalizePlayerToken(token);
+		if (normalized != null)
+			players.add(normalized);
+	}
+
+	private String normalizePlayerToken(String token) {
+		if (token == null)
+			return null;
+
+		String value = token.trim();
+		if (value.length() == 0)
+			return null;
+
+		boolean excluded = value.startsWith("!");
+		if (excluded) {
+			value = value.substring(1).trim();
+			if (value.length() == 0)
+				return null;
+		}
+
+		if (value.startsWith("#")) {
+			String entity = value.substring(1).trim().toLowerCase();
+			if (entity.length() == 0)
+				return null;
+			value = "#" + entity;
+		}
+
+		return excluded ? "!" + value : value;
 	}
 
 	/**
