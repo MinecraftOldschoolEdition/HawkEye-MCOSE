@@ -36,6 +36,7 @@ public class DataManager extends TimerTask {
 	private static DataManager manager;
 	private static final Object flushLock = new Object();
 	private static final AtomicBoolean immediateFlushRunning = new AtomicBoolean(false);
+	private static final AtomicBoolean shuttingDown = new AtomicBoolean(false);
 	private static final int SQLITE_BUSY_MAX_RETRIES = 8;
 	private static final long SQLITE_BUSY_RETRY_DELAY_MS = 75L;
 
@@ -47,6 +48,7 @@ public class DataManager extends TimerTask {
 	 */
 	public DataManager(HawkEye instance) throws Exception {
 
+		shuttingDown.set(false);
 		manager = this;
 		Util.info("Initializing database backend: " + Config.DbType + " (" + Config.DbUrl + ")");
 		connections = new ConnectionManager(Config.DbUrl, Config.DbUser, Config.DbPassword);
@@ -78,6 +80,8 @@ public class DataManager extends TimerTask {
 	 * Closes down all connections
 	 */
 	public static void close() {
+		shuttingDown.set(true);
+		queue.clear();
 		if (connections != null)
 			connections.close();
 		if (cleanseTimer != null) cleanseTimer.cancel();
@@ -90,7 +94,7 @@ public class DataManager extends TimerTask {
 	 */
 	public static void requestImmediateFlush() {
 		final DataManager current = manager;
-		if (current == null || queue.isEmpty())
+		if (isShuttingDown() || current == null || queue.isEmpty())
 			return;
 		if (!immediateFlushRunning.compareAndSet(false, true))
 			return;
@@ -111,6 +115,8 @@ public class DataManager extends TimerTask {
 	 * @return
 	 */
 	public static void addEntry(DataEntry entry) {
+		if (entry == null || isShuttingDown())
+			return;
 
 		if (!Config.isLogged(entry.getType())) return;
 
@@ -142,17 +148,33 @@ public class DataManager extends TimerTask {
 	 * @return
 	 */
 	public static DataEntry getEntry(int id) {
-		JDCConnection conn = null;
-		try {
-			conn = getConnection();
-			ResultSet res = conn.createStatement().executeQuery("SELECT * FROM `" + Config.DbHawkEyeTable + "` WHERE `data_id` = " + id);
-			res.next();
-			return createEntryFromRes(res);
-		} catch (Exception ex) {
-			Util.severe("Unable to retrieve data entry from MySQL Server: " + ex);
-		} finally {
-			if (conn != null)
-				conn.close();
+		int maxAttempts = isSqliteBackend() ? SQLITE_BUSY_MAX_RETRIES : 1;
+		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+			JDCConnection conn = null;
+			Statement stmnt = null;
+			try {
+				conn = getConnection();
+				if (conn == null)
+					return null;
+				stmnt = conn.createStatement();
+				ResultSet res = stmnt.executeQuery("SELECT * FROM `" + Config.DbHawkEyeTable + "` WHERE `data_id` = " + id);
+				res.next();
+				return createEntryFromRes(res);
+			} catch (Exception ex) {
+				if (isSqliteBackend() && isSqliteBusy(ex) && attempt < maxAttempts) {
+					sleepQuietly(SQLITE_BUSY_RETRY_DELAY_MS * attempt);
+					continue;
+				}
+				Util.severe("Unable to retrieve data entry from MySQL Server: " + ex);
+				break;
+			} finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+				} catch (SQLException ignored) { }
+				if (conn != null)
+					conn.close();
+			}
 		}
 		return null;
 	}
@@ -199,12 +221,19 @@ public class DataManager extends TimerTask {
 	 * @return {JDCConnection}
 	 */
 	public static JDCConnection getConnection() {
+		if (isShuttingDown() || connections == null)
+			return null;
 		try {
 			return connections.getConnection();
 		} catch (final SQLException ex) {
-			Util.severe("Error whilst attempting to get connection: " + ex);
+			if (!isShuttingDown())
+				Util.severe("Error whilst attempting to get connection: " + ex);
 			return null;
 		}
+	}
+
+	public static boolean isShuttingDown() {
+		return shuttingDown.get();
 	}
 
 	public static boolean isSqliteBackend() {
@@ -220,6 +249,21 @@ public class DataManager extends TimerTask {
 				if (sqlEx.getErrorCode() == 5)
 					return true;
 				if (message != null && message.toLowerCase().contains("database is locked"))
+					return true;
+			}
+			if (cursor.getCause() == cursor)
+				break;
+			cursor = cursor.getCause();
+		}
+		return false;
+	}
+
+	public static boolean isConnectionClosed(Throwable throwable) {
+		Throwable cursor = throwable;
+		while (cursor != null) {
+			if (cursor instanceof SQLException) {
+				String message = ((SQLException) cursor).getMessage();
+				if (message != null && message.toLowerCase().contains("connection closed"))
 					return true;
 			}
 			if (cursor.getCause() == cursor)
@@ -450,7 +494,7 @@ public class DataManager extends TimerTask {
 	@Override
 	public void run() {
 		synchronized (flushLock) {
-			if (queue.isEmpty())
+			if (isShuttingDown() || queue.isEmpty())
 				return;
 
 			JDCConnection conn = null;
@@ -516,6 +560,18 @@ public class DataManager extends TimerTask {
 						queue.poll();
 						busyRetries = 0;
 					} catch (Exception ex) {
+						if (isShuttingDown() || isConnectionClosed(ex)) {
+							if (stmnt != null) {
+								try {
+									stmnt.close();
+								} catch (Exception ignored) { }
+								stmnt = null;
+							}
+							if (!isShuttingDown())
+								Util.warning("Database connection closed during queue flush; deferring remaining queued entries");
+							break;
+						}
+
 						if (isSqliteBackend() && isSqliteBusy(ex)) {
 							if (stmnt != null) {
 								try {

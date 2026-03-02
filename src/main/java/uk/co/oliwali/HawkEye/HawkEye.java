@@ -41,6 +41,7 @@ import uk.co.oliwali.HawkEye.listeners.ToolListener;
 import uk.co.oliwali.HawkEye.util.Config;
 import uk.co.oliwali.HawkEye.util.Permission;
 import uk.co.oliwali.HawkEye.util.Util;
+import uk.co.oliwali.HawkEye.util.WorldEditChangeTracker;
 
 public class HawkEye extends JavaPlugin {
 
@@ -55,12 +56,15 @@ public class HawkEye extends JavaPlugin {
 	public ToolListener toolListener = new ToolListener();
 	public static List<BaseCommand> commands = new ArrayList<BaseCommand>();
 	public static ContainerAccessManager containerManager;
+	public WorldEditChangeTracker worldEditChangeTracker;
 
 	/**
 	 * Safely shuts down HawkEye
 	 */
 	@Override
 	public void onDisable() {
+		if (worldEditChangeTracker != null)
+			worldEditChangeTracker.stop();
 		DataManager.close();
 		Util.info("Version " + version + " disabled!");
 	}
@@ -186,13 +190,20 @@ public class HawkEye extends JavaPlugin {
 	 * @param pm PluginManager
 	 */
 	private void checkDependencies(PluginManager pm) {
-
-        // WorldEdit integration is intentionally disabled for this server API target.
-        Plugin we = pm.getPlugin("WorldEdit");
-        if (we != null)
-        	Util.info("WorldEdit detected, but selection rollback integration is disabled on this server build");
-        else
-        	Util.info("WorldEdit not found, selection rollback integration remains disabled");
+		Plugin we = pm.getPlugin("WorldEdit");
+		if (we != null) {
+			worldEditChangeTracker = WorldEditChangeTracker.create(this, we);
+			if (worldEditChangeTracker != null) {
+				worldEditChangeTracker.start();
+				Util.info("WorldEdit detected, change tracking integration enabled");
+				Util.info("WorldEdit selection search radius (r:we/worldedit) remains disabled on this server build");
+			}
+			else {
+				Util.warning("WorldEdit detected, but change tracking integration failed to initialize");
+			}
+		}
+		else
+			Util.info("WorldEdit not found, change tracking integration disabled");
 
 	}
 

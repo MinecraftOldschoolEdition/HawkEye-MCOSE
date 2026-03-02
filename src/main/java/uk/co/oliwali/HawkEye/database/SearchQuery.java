@@ -217,9 +217,9 @@ public class SearchQuery extends Thread {
 					DataManager.sleepQuietly(75L * attempt);
 					continue;
 				}
-				Util.severe("Error executing MySQL query: " + ex);
-				ex.printStackTrace();
-				callBack.error(SearchError.MYSQL_ERROR, "Error executing MySQL query: " + ex);
+					Util.severe("Error executing database query: " + ex);
+					ex.printStackTrace();
+					callBack.error(SearchError.MYSQL_ERROR, "Error executing database query: " + ex);
 				return;
 			} finally {
 				try {

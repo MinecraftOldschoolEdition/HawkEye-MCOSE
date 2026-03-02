@@ -30,6 +30,7 @@ import uk.co.oliwali.HawkEye.entry.DataEntry;
 import uk.co.oliwali.HawkEye.entry.SimpleRollbackEntry;
 import uk.co.oliwali.HawkEye.util.BlockUtil;
 import uk.co.oliwali.HawkEye.util.Config;
+import uk.co.oliwali.HawkEye.util.FluidOriginTracker;
 import uk.co.oliwali.HawkEye.util.GrowthOriginTracker;
 import uk.co.oliwali.HawkEye.util.Util;
 
@@ -154,9 +155,11 @@ public class MonitorPlayerListener extends HawkEyeListener {
 					DataManager.addEntry(new SimpleRollbackEntry(player, DataType.FLINT_AND_STEEL, loc, "origin " + loc.getWorld().getName() + ":" + loc.getBlockX() + "," + loc.getBlockY() + "," + loc.getBlockZ()));
 				}
 				else if (inHandType == Material.LAVA_BUCKET) {
+					FluidOriginTracker.recordPlayerSource(player.getName(), loc, DataType.LAVA_FLOW);
 					DataManager.addEntry(new SimpleRollbackEntry(player, DataType.LAVA_BUCKET, loc, ""));
 				}
 				else if (inHandType == Material.WATER_BUCKET) {
+					FluidOriginTracker.recordPlayerSource(player.getName(), loc, DataType.WATER_FLOW);
 					DataManager.addEntry(new SimpleRollbackEntry(player, DataType.WATER_BUCKET, loc, ""));
 				}
 				else if (inHandType == Material.INK_SACK && inHand != null && inHand.getDurability() == 15) {

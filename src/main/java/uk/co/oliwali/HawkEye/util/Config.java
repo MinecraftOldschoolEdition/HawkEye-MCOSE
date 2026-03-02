@@ -34,6 +34,7 @@ public class Config {
 	public static boolean LogIpAddresses;
 	public static boolean DeleteDataOnRollback;
 	public static boolean LogDeathDrops;
+	public static boolean TrackFluidFlow;
 	public static boolean OpPermissions;
 	public static String DbType;
 	public static String DbUrl;
@@ -75,6 +76,9 @@ public class Config {
 		LogIpAddresses = config.getBoolean("general.log-ip-addresses", true);
 		DeleteDataOnRollback = config.getBoolean("general.delete-data-on-rollback", true);
 		LogDeathDrops = config.getBoolean("general.log-item-drops-on-death", false);
+		if (config.getProperty("general.track-fluid-flow") == null)
+			config.setProperty("general.track-fluid-flow", true);
+		TrackFluidFlow = config.getBoolean("general.track-fluid-flow", true);
 		OpPermissions = config.getBoolean("general.op-permissions", false);
 
 		DbType = config.getString("database.type", "sqlite").toLowerCase();
@@ -147,6 +151,8 @@ public class Config {
 	 * @return true or false
 	 */
 	public static boolean isLogged(DataType dataType) {
+		if (TrackFluidFlow && (dataType == DataType.LAVA_FLOW || dataType == DataType.WATER_FLOW))
+			return true;
 		if (config.getBoolean("log." + dataType.getConfigName(), defaultLogState(dataType)) == true)
 			return true;
 		return false;

@@ -73,27 +73,36 @@ public class CleanseUtil extends TimerTask {
 	public void run() {
 
 		Util.info("Running cleanse utility for logs older than " + date);
-		JDCConnection conn = null;
-		Statement stmnt = null;
-		try {
-			ageToDate();
-			conn = DataManager.getConnection();
-			stmnt = conn.createStatement();
-			Util.debug("DELETE FROM `" + Config.DbHawkEyeTable + "` WHERE `date` < '" + date + "'");
-			int affected = stmnt.executeUpdate("DELETE FROM `" + Config.DbHawkEyeTable + "` WHERE `date` < '" + date + "'");
-			Util.info("Deleted " + affected + " row(s) from database");
-		} catch (Exception ex) {
-			Util.severe("Unable to execute cleanse utility: " + ex);
-		}
-		finally {
+		int maxAttempts = DataManager.isSqliteBackend() ? 8 : 1;
+		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+			JDCConnection conn = null;
+			Statement stmnt = null;
 			try {
-				if (stmnt != null)
-					stmnt.close();
-			} catch (SQLException e) {
-				Util.severe("Error closing SQL statement!");
+				ageToDate();
+				conn = DataManager.getConnection();
+				stmnt = conn.createStatement();
+				Util.debug("DELETE FROM `" + Config.DbHawkEyeTable + "` WHERE `date` < '" + date + "'");
+				int affected = stmnt.executeUpdate("DELETE FROM `" + Config.DbHawkEyeTable + "` WHERE `date` < '" + date + "'");
+				Util.info("Deleted " + affected + " row(s) from database");
+				return;
+			} catch (Exception ex) {
+				if (DataManager.isSqliteBackend() && DataManager.isSqliteBusy(ex) && attempt < maxAttempts) {
+					DataManager.sleepQuietly(75L * attempt);
+					continue;
+				}
+				Util.severe("Unable to execute cleanse utility: " + ex);
+				return;
 			}
-			if (conn != null)
-				conn.close();
+			finally {
+				try {
+					if (stmnt != null)
+						stmnt.close();
+				} catch (SQLException e) {
+					Util.severe("Error closing SQL statement!");
+				}
+				if (conn != null)
+					conn.close();
+			}
 		}
 
 	}

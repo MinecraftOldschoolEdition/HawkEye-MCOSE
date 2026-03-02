@@ -29,8 +29,8 @@ log:
     leaf-decay: true
     mushroom-grow: true
     tree-grow: true
-    water-flow: false
-    lava-flow: false
+    water-flow: true
+    lava-flow: true
     explosion: true
     enderman-pickup: true
     enderman-place: true
@@ -51,6 +51,7 @@ general:
     default-here-radius: 5
     default-tool-command: ''
     check-for-updates: true
+    track-fluid-flow: true
     op-permissions: false
 mysql:
     hawkeye-table: hawkeye

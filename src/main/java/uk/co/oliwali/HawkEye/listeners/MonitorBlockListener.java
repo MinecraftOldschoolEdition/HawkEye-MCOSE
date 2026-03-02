@@ -34,6 +34,8 @@ import uk.co.oliwali.HawkEye.entry.SignEntry;
 import uk.co.oliwali.HawkEye.entry.SimpleRollbackEntry;
 import uk.co.oliwali.HawkEye.util.FireOriginTracker;
 import uk.co.oliwali.HawkEye.util.FireOriginTracker.FireOrigin;
+import uk.co.oliwali.HawkEye.util.FluidOriginTracker;
+import uk.co.oliwali.HawkEye.util.FluidOriginTracker.FluidOrigin;
 import uk.co.oliwali.HawkEye.util.GrowthOriginTracker;
 
 /**
@@ -62,6 +64,7 @@ public class MonitorBlockListener extends HawkEyeListener {
 		Block block = event.getBlock();
 		this.pendingGrowthMonitors.remove(coordKey(block.getLocation()));
 		FireOriginTracker.clearPlacedFuel(block.getLocation());
+		FluidOriginTracker.clear(block.getLocation());
 		GrowthOriginTracker.clear(block.getLocation());
 		if (block.getType() == Material.WALL_SIGN || block.getType() == Material.SIGN_POST)
 			DataManager.addEntry(new SignEntry(event.getPlayer(), DataType.SIGN_BREAK, event.getBlock()));
@@ -73,6 +76,7 @@ public class MonitorBlockListener extends HawkEyeListener {
 	public void onBlockPlace(BlockPlaceEvent event) {
 		Block block = event.getBlock();
 		FireOriginTracker.recordPlacedFuel(event.getPlayer().getName(), block);
+		FluidOriginTracker.clear(block.getLocation());
 		GrowthOriginTracker.recordPlacement(event.getPlayer().getName(), block);
 		trackPendingGrowth(event.getPlayer().getName(), block);
 		if (block.getType() == Material.WALL_SIGN || block.getType() == Material.SIGN_POST) return;
@@ -93,6 +97,7 @@ public class MonitorBlockListener extends HawkEyeListener {
 	public void onBlockFade(BlockFadeEvent event) {
 		if (event.getBlock().getType() == Material.FIRE)
 			FireOriginTracker.clear(event.getBlock().getLocation());
+		FluidOriginTracker.clear(event.getBlock().getLocation());
 		GrowthOriginTracker.clear(event.getBlock().getLocation());
 		DataManager.addEntry(new BlockChangeEntry("Environment", DataType.BLOCK_FADE, event.getBlock().getLocation(), event.getBlock().getState(), event.getNewState()));
 	}
@@ -409,6 +414,9 @@ public class MonitorBlockListener extends HawkEyeListener {
 		BlockState from = event.getBlock().getState();
 		BlockState to = event.getToBlock().getState();
 		MaterialData data = from.getData();
+		DataType flowType = (from.getTypeId() == 10 || from.getTypeId() == 11) ? DataType.LAVA_FLOW : DataType.WATER_FLOW;
+		FluidOrigin origin = FluidOriginTracker.resolveForFlow(event.getBlock(), event.getToBlock(), flowType);
+		String actor = origin == null ? "Environment" : origin.getPlayer();
 
 		//Lava
 		if (from.getTypeId() == 10 || from.getTypeId() == 11) {
@@ -425,7 +433,9 @@ public class MonitorBlockListener extends HawkEyeListener {
 				data.setData((byte)0);
 				from.setData(data);
 			}
-			DataManager.addEntry(new BlockChangeEntry("Environment", DataType.LAVA_FLOW, loc, to, from));
+			DataManager.addEntry(new BlockChangeEntry(actor, DataType.LAVA_FLOW, loc, to, from));
+			if (origin != null && (from.getTypeId() == 10 || from.getTypeId() == 11))
+				FluidOriginTracker.propagate(origin, loc);
 
 		}
 
@@ -436,7 +446,9 @@ public class MonitorBlockListener extends HawkEyeListener {
 			if (fluidBlocks.contains(to.getTypeId())) {
 				data.setData((byte)(from.getRawData() + 1));
 				from.setData(data);
-				DataManager.addEntry(new BlockChangeEntry("Environment", DataType.WATER_FLOW, loc, to, from));
+				DataManager.addEntry(new BlockChangeEntry(actor, DataType.WATER_FLOW, loc, to, from));
+				if (origin != null)
+					FluidOriginTracker.propagate(origin, loc);
 			}
 
 			//If we are flowing over lava, cobble or obsidian will form
@@ -444,7 +456,7 @@ public class MonitorBlockListener extends HawkEyeListener {
 			if (lower.getTypeId() == 10 || lower.getTypeId() == 11) {
 				from.setTypeId(lower.getData().getData() == 0?49:4);
 				loc.setY(loc.getY() - 1);
-				DataManager.addEntry(new BlockChangeEntry("Environment", DataType.WATER_FLOW, loc, lower, from));
+				DataManager.addEntry(new BlockChangeEntry(actor, DataType.WATER_FLOW, loc, lower, from));
 			}
 
 		}
